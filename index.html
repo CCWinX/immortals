@@ -8,6 +8,332 @@
 <p id="load" style="text-align:center;margin-top:45vh;font:bold 20px sans-serif;color:#1f4a40">กำลังเข้าป่าฝึกเซียน…</p>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script>
+/* ===== ระบบตั้งค่า / รีดีมโค้ด / จัดวางปุ่ม / โหมดคีย์บอร์ด (ใช้ร่วมกันทั้งล็อบบี้และในเกม) ===== */
+window.XX = (() => {
+  const LSK = "xx-set";
+  const ITEMS = ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"];   // ลำดับ 0,1,2,3 ตรงกับกระเป๋าในเกม
+
+  // ---------- โค้ดรีดีม: แก้ตรงนี้ได้เลย รูปแบบ "โค้ด": [[ลำดับไอเทม, จำนวน], ...] ----------
+  const CODES = {
+    "WELCOME": [[0, 5], [1, 3], [2, 5]],
+    "XIAN2026": [[2, 20], [3, 2]],
+    "LINGSHI": [[2, 50]],
+    "NEWYEAR2027": [[0, 10], [1, 10], [2, 30], [3, 5]],
+  };
+
+  // ---------- ปุ่มที่ปรับตำแหน่งได้ (ตำแหน่งตั้งต้นตรงกับของเดิมในเกม) ----------
+  const BTN = {
+    stick:  { n: "จอยเดิน",  w: 130, h: 130, round: 1, at: (W, H) => [30, H - 160] },
+    jump:   { n: "กระโดด",   w: 90,  h: 90,  round: 1, at: (W, H) => [W - 120, H - 130] },
+    run:    { n: "วิ่ง",      w: 70,  h: 70,  round: 1, at: (W, H) => [W - 205, H - 100] },
+    lock:   { n: "ชิฟล็อก",  w: 70,  h: 70,  round: 1, at: (W, H) => [W - 110, H - 215] },
+    dash:   { n: "พุ่ง",      w: 70,  h: 70,  round: 1, at: (W, H) => [W - 290, H - 110] },
+    crouch: { n: "ย่อ",       w: 70,  h: 70,  round: 1, at: (W, H) => [W - 290, H - 200] },
+    attack: { n: "โจมตี",    w: 85,  h: 85,  round: 1, at: (W, H) => [W - 210, H - 210] },
+    aim:    { n: "เล็ง",      w: 70,  h: 70,  round: 1, at: (W, H) => [W - 100, H - 300] },
+    weapon: { n: "อาวุธ",    w: 66,  h: 52,  at: (W, H) => [W - 76, 80] },
+    bag:    { n: "กระเป๋า",  w: 66,  h: 52,  at: (W, H) => [W - 76, 140] },
+    menu:   { n: "เมนู",      w: 66,  h: 52,  at: (W, H) => [10, 232] },
+    use:    { n: "เก็บ/ใช้",  w: 120, h: 48,  at: (W, H) => [W / 2 - 60, H * 0.58] },
+    cfg:    { n: "⚙",         w: 46,  h: 40,  at: (W, H) => [W - 108, 8] },
+  };
+  const KEEP_ON_PC = { use: 1, cfg: 1 };           // โหมดคีย์บอร์ด: ซ่อนปุ่มมือถือ เหลือแค่สองปุ่มนี้
+
+  const DEF = { mode: "auto", scale: 1, opacity: 1, sens: 1, mute: false, lock: true, hints: true, quality: 1.5 };
+  const cfg = Object.assign({}, DEF, { pos: {}, sz: {} });
+  try { Object.assign(cfg, JSON.parse(localStorage.getItem(LSK) || "{}")); } catch (e) {}
+  cfg.pos = cfg.pos || {}; cfg.sz = cfg.sz || {};
+  const save = () => { try { localStorage.setItem(LSK, JSON.stringify(cfg)); } catch (e) {} };
+
+  const kbd = () => cfg.mode === "kbd" || (cfg.mode === "auto" && matchMedia("(hover:hover) and (pointer:fine)").matches);
+
+  // ---------- css ----------
+  const st = document.createElement("style");
+  st.textContent = `
+.xxov{position:fixed;inset:0;z-index:10050;background:#000a;display:flex;align-items:center;justify-content:center;font:14px sans-serif;color:#fff;padding:10px;box-sizing:border-box}
+.xxp{background:#123b36;border:1px solid #fff4;border-radius:16px;width:100%;max-width:360px;max-height:88vh;overflow:auto;padding:12px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px}
+.xxh{display:flex;justify-content:space-between;align-items:center;font-weight:bold;font-size:16px}
+.xxp button,.xxb{font:inherit;border:0;border-radius:10px;padding:9px 12px;background:#ffd166;color:#123b36;font-weight:bold;cursor:pointer}
+.xxp button.off{background:#fff2;color:#fff}
+.xxp button.sm{padding:4px 10px}
+.xxtabs,.xxseg{display:flex;gap:6px}
+.xxtabs button,.xxseg button{flex:1;padding:8px 4px;font-size:13px}
+.xxr{display:flex;flex-direction:column;gap:5px}
+.xxr small,.xxn{opacity:.75;font-size:12px;line-height:1.5}
+.xxp input[type=text]{font:inherit;padding:10px;border-radius:10px;border:0;width:100%;box-sizing:border-box;text-transform:uppercase;color:#123b36}
+.xxp input[type=range]{width:100%}
+.xxm{position:absolute;display:flex;align-items:center;justify-content:center;background:#fff3;border:2px dashed #ffd166;color:#fff;font:bold 13px sans-serif;touch-action:none;box-sizing:border-box;user-select:none;-webkit-user-select:none;cursor:grab;text-align:center;padding:2px}
+.xxm.sel{background:#2a9d8f;border-style:solid}
+.xxed{position:fixed;inset:0;z-index:10055;background:#06201cd9;touch-action:none}
+.xxbar{position:absolute;left:50%;top:8px;transform:translateX(-50%);width:min(94vw,460px);background:#000c;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;font:13px sans-serif;color:#fff;text-align:center;z-index:2;box-sizing:border-box}
+.xxrow{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;align-items:center}
+.xxbar button{font:inherit;border:0;border-radius:9px;padding:7px 10px;background:#ffd166;color:#123b36;font-weight:bold}
+.xxbar button.off{background:#fff3;color:#fff}
+.xxtoast{position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:10070;min-width:220px;max-width:86vw;background:#123b36f2;border:2px solid #ffd166;border-radius:16px;padding:14px 20px;color:#fff;font:bold 16px sans-serif;text-align:center;box-shadow:0 8px 30px #0008;animation:xxpop .35s ease-out;cursor:pointer}
+.xxtoast b{display:block;color:#ffd166;font-size:17px;margin-bottom:6px}
+.xxtoast div{font-size:18px;margin-top:3px}
+@keyframes xxpop{from{opacity:0;transform:translateX(-50%) scale(.8)}to{opacity:1;transform:translateX(-50%) scale(1)}}
+.xxk{position:fixed;left:10px;bottom:10px;z-index:10000;max-width:300px;background:#0007;border-radius:10px;padding:8px 10px;color:#fff;font:12px/1.55 sans-serif;pointer-events:none;display:none}
+`;
+  document.head.appendChild(st);
+
+  const h = (tag, cls, text, parent) => {
+    const d = document.createElement(tag);
+    if (cls) d.className = cls;
+    if (text != null) d.textContent = text;
+    if (parent) parent.appendChild(d);
+    return d;
+  };
+
+  // ---------- วางตำแหน่ง / ขนาด / ความโปร่ง / โหมดคีย์บอร์ด ----------
+  let els = null, hook = null, hintEl = null;
+  const defCenter = (id) => { const b = BTN[id], [l, t] = b.at(innerWidth, innerHeight); return [(l + b.w / 2) / innerWidth, (t + b.h / 2) / innerHeight]; };
+  function apply() {
+    const kb = kbd();
+    if (els) for (const id in els) {
+      const e = els[id], b = BTN[id]; if (!e) continue;
+      const c = cfg.pos[id] || defCenter(id);
+      e.style.left = (c[0] * innerWidth - b.w / 2) + "px";
+      e.style.top = (c[1] * innerHeight - b.h / 2) + "px";
+      e.style.right = e.style.bottom = "auto";
+      e.style.transform = `scale(${cfg.scale * (cfg.sz[id] || 1)})`;
+      e.style.filter = cfg.opacity < 1 ? `opacity(${cfg.opacity})` : "";
+      const hide = kb && !KEEP_ON_PC[id];
+      e.style.visibility = hide ? "hidden" : "";
+      e.style.pointerEvents = hide ? "none" : "";
+      if (id === "use") { e.style.whiteSpace = "nowrap"; e.style.fontSize = kb ? "13px" : ""; }
+    }
+    if (hintEl) hintEl.style.display = els && kb && cfg.hints ? "block" : "none";
+    if (hook) hook();
+  }
+  addEventListener("resize", apply);
+
+  function register(map, onApply) {
+    els = map; hook = onApply || null;
+    if (!hintEl) {
+      hintEl = h("div", "xxk", null, document.body);
+      hintEl.innerHTML = "<b>⌨ คีย์ลัด</b><br>WASD เดิน · Space กระโดด (กด 3 ครั้ง = ตัวเบา)<br>Shift ล็อกกล้อง · R วิ่ง · Q พุ่ง · C ย่อ/สไลด์<br>F หรือคลิกซ้าย โจมตี · 1–5 เปลี่ยนอาวุธ<br>E เก็บ/แล่/ขุด · X สมาธิ · Z เล็ง (ธนู)<br>B กระเป๋า · V บ่มเพาะ · G กระบี่บิน · H ช่วยเหลือ<br>O ตั้งค่า · คลิกจอเพื่อล็อกเมาส์ (Esc ปล่อย)";
+    }
+    apply();
+  }
+
+  // ---------- บล็อกคีย์ของเกมระหว่างเปิดหน้าต่างตั้งค่า ----------
+  let openCount = 0, keyBlock = null, topClose = null;
+  const opened = (closeFn) => {
+    openCount++; topClose = closeFn;
+    if (openCount === 1) {
+      keyBlock = (e) => {
+        if (e.key === "Escape" && topClose) { topClose(); e.stopPropagation(); return; }
+        if (!e.target.closest || !e.target.closest(".xxov,.xxed")) e.stopPropagation();
+      };
+      addEventListener("keydown", keyBlock, true);
+    }
+  };
+  const closed = () => {
+    openCount = Math.max(0, openCount - 1);
+    if (openCount === 0 && keyBlock) { removeEventListener("keydown", keyBlock, true); keyBlock = null; topClose = null; }
+  };
+
+  // ---------- ป็อปอัพแจ้งเตือนได้รับของ ----------
+  function toast(reward) {
+    document.querySelectorAll(".xxtoast").forEach((n) => n.remove());
+    const t = h("div", "xxtoast", null, document.body);
+    h("b", null, "🎁 รีดีมสำเร็จ! ได้รับของเข้าตัวแล้ว", t);
+    reward.forEach(([k, n]) => h("div", null, "✦ " + ITEMS[k] + " ×" + n, t));
+    const gone = () => t.remove();
+    t.onclick = gone; setTimeout(gone, 4200);
+  }
+
+  // ---------- รีดีมโค้ด ----------
+  const lsEdit = (fn) => {
+    let d = null; try { d = JSON.parse(localStorage.getItem("xx-save") || "null"); } catch (e) {}
+    d = d || { big: 1, sub: 0, xp: 0, got: [0, 0, 0, 0] };
+    d.got = d.got || [0, 0, 0, 0]; d.red = d.red || [];
+    fn(d);
+    try { localStorage.setItem("xx-save", JSON.stringify(d)); } catch (e) {}
+  };
+  const usedHas = (code) => {
+    if (api.game) return api.red.has(code);
+    let has = false; lsEdit((d) => { has = d.red.includes(code); });
+    return has;
+  };
+  async function redeem(raw) {
+    const code = String(raw || "").trim().toUpperCase().replace(/\s+/g, "");
+    if (!code) return { ok: false, msg: "กรุณากรอกโค้ดก่อน" };
+    if (code.length > 32 || /[.#$\[\]\/]/.test(code)) return { ok: false, msg: "โค้ดไม่ถูกต้อง" };
+    if (usedHas(code)) return { ok: false, msg: "โค้ดนี้คุณใช้ไปแล้ว" };
+    let reward = CODES[code];
+    if (!reward) {                                     // โค้ดเพิ่มทีหลังในฐานข้อมูล: redeem/<โค้ด> = { "0": 5, "2": 10 }
+      try {
+        const v = (await firebase.database().ref("redeem/" + code).get()).val();
+        if (v && typeof v === "object") reward = Object.entries(v).map(([k, n]) => [+k, +n]).filter(([k, n]) => k >= 0 && k < ITEMS.length && n > 0 && n <= 9999);
+      } catch (e) {}
+    }
+    if (!reward || !reward.length) return { ok: false, msg: "ไม่พบโค้ดนี้ หรือโค้ดหมดอายุแล้ว" };
+    if (usedHas(code)) return { ok: false, msg: "โค้ดนี้คุณใช้ไปแล้ว" };
+    if (api.game) {
+      api.red.add(code);
+      reward.forEach(([k, n]) => api.game.give(k, n));
+      api.game.saveNow();
+    } else {
+      lsEdit((d) => { d.red.push(code); reward.forEach(([k, n]) => { d.got[k] = (d.got[k] || 0) + n; }); });
+    }
+    try { window.__sync?.(); } catch (e) {}
+    toast(reward);
+    return { ok: true, msg: "ยืนยันโค้ดสำเร็จ รับของแล้ว" };
+  }
+
+  // ---------- หน้าต่างตั้งค่า ----------
+  let ov = null;
+  function openSettings(ctx, tab) {
+    if (ov) return;
+    const lobby = ctx === "lobby";
+    ov = h("div", "xxov", null, document.body);
+    const pan = h("div", "xxp", null, ov);
+    const close = () => { ov?.remove(); ov = null; closed(); };
+    opened(close);
+    ov.addEventListener("pointerdown", (e) => e.stopPropagation());
+    ov.addEventListener("keydown", (e) => e.stopPropagation());
+    ov.addEventListener("click", (e) => { if (e.target === ov) close(); });
+    let cur = tab || "gen";
+
+    const render = () => {
+      pan.replaceChildren();
+      const head = h("div", "xxh", null, pan);
+      h("span", null, "⚙ ตั้งค่า" + (lobby ? " (ล็อบบี้)" : " (ในเกม)"), head);
+      h("button", "sm", "✕", head).onclick = close;
+      const tabs = h("div", "xxtabs", null, pan);
+      [["gen", "ทั่วไป"], ["btn", "ปุ่ม"], ["code", "รีดีมโค้ด"]].forEach(([k, t]) => {
+        const b = h("button", k === cur ? "" : "off", t, tabs); b.onclick = () => { cur = k; render(); };
+      });
+      const body = h("div", "xxr", null, pan); body.style.gap = "12px";
+
+      const seg = (label, opts, key, after) => {
+        const r = h("div", "xxr", null, body); h("span", null, label, r);
+        const s = h("div", "xxseg", null, r);
+        opts.forEach(([v, t]) => { const b = h("button", cfg[key] === v ? "" : "off", t, s); b.onclick = () => { cfg[key] = v; save(); apply(); after?.(); render(); }; });
+      };
+      const tog = (label, key, onT, offT) => {
+        const r = h("div", "xxr", null, body); h("span", null, label, r);
+        const b = h("button", cfg[key] ? "" : "off", cfg[key] ? onT : offT, r);
+        b.onclick = () => { cfg[key] = !cfg[key]; save(); apply(); render(); };
+      };
+      const slide = (label, min, max, step, key, fmt) => {
+        const r = h("div", "xxr", null, body);
+        const lb = h("span", null, label + ": " + fmt(cfg[key]), r);
+        const i = h("input", null, null, r); i.type = "range"; i.min = min; i.max = max; i.step = step; i.value = cfg[key];
+        i.oninput = () => { cfg[key] = +i.value; lb.textContent = label + ": " + fmt(cfg[key]); save(); apply(); };
+      };
+
+      if (cur === "gen") {
+        tog("เสียง", "mute", "🔇 ปิดเสียงอยู่", "🔊 เปิดเสียงอยู่");
+        cfg.mute = !!cfg.mute;
+        slide("ขนาดปุ่มทั้งหมด", 0.6, 1.6, 0.05, "scale", (v) => "×" + (+v).toFixed(2));
+        slide("ความทึบของปุ่ม", 0.3, 1, 0.05, "opacity", (v) => Math.round(v * 100) + "%");
+        slide("ความไวกล้อง", 0.4, 2.5, 0.1, "sens", (v) => "×" + (+v).toFixed(1));
+        seg("โหมดควบคุม", [["auto", "อัตโนมัติ"], ["touch", "มือถือ"], ["kbd", "คีย์บอร์ด"]], "mode");
+        tog("แสดงคีย์ลัดบนจอ (โหมดคีย์บอร์ด)", "hints", "แสดงอยู่", "ซ่อนอยู่");
+        if (lobby) {                                   // ตั้งค่าละเอียดเฉพาะล็อบบี้
+          h("div", "xxn", "— ขั้นสูง (มีเฉพาะในล็อบบี้) —", body);
+          tog("ล็อกเมาส์เพื่อหมุนกล้อง (คอม)", "lock", "เปิด: คลิกจอเพื่อล็อกเมาส์", "ปิด: ลากเมาส์เพื่อหมุนกล้อง");
+          seg("คุณภาพภาพ (มีผลตอนเข้าเกมครั้งถัดไป)", [[0.75, "ประหยัด"], [1, "ปกติ"], [1.5, "คมชัด"]], "quality");
+          const rs = h("button", "off", "รีเซ็ตการตั้งค่าทั้งหมด", body);
+          rs.onclick = () => { if (!confirm("รีเซ็ตการตั้งค่าและตำแหน่งปุ่มทั้งหมด?")) return; Object.assign(cfg, DEF, { pos: {}, sz: {} }); save(); apply(); render(); };
+        }
+      } else if (cur === "btn") {
+        h("div", "xxn", "ลากปุ่มไปวางตำแหน่งที่ถนัด แตะปุ่มเพื่อเลือก แล้วกด − / + เพื่อปรับขนาดเฉพาะปุ่มนั้น ตำแหน่งที่บันทึกใช้ได้ทั้งในล็อบบี้และในเกม", body);
+        h("button", "", "✋ เปิดโหมดจัดวางปุ่ม", body).onclick = () => { close(); editLayout(); };
+        h("button", "off", "รีเซ็ตตำแหน่งและขนาดปุ่ม", body).onclick = () => { cfg.pos = {}; cfg.sz = {}; save(); apply(); render(); };
+        if (kbd()) h("div", "xxn", "ตอนนี้อยู่โหมดคีย์บอร์ด ปุ่มบนจอจะถูกซ่อนในเกม (เปลี่ยนโหมดได้ในแท็บทั่วไป)", body);
+      } else {
+        h("div", "xxn", "กรอกโค้ดแล้วกดยืนยัน ของจะเข้ากระเป๋าทันที (1 โค้ดใช้ได้ 1 ครั้งต่อบัญชี)", body);
+        const inp = h("input", null, null, body); inp.type = "text"; inp.placeholder = "กรอกโค้ดที่นี่"; inp.maxLength = 32;
+        inp.autocomplete = "off"; inp.autocapitalize = "characters"; inp.spellcheck = false;
+        const msg = h("div", "xxn", "", body);
+        const go = h("button", "", "ยืนยันโค้ด", body);
+        let busy = false;
+        const run = async () => {
+          if (busy) return; busy = true; go.textContent = "กำลังตรวจโค้ด…";
+          const r = await redeem(inp.value).catch(() => ({ ok: false, msg: "ตรวจโค้ดไม่สำเร็จ ลองใหม่อีกครั้ง" }));
+          busy = false; go.textContent = "ยืนยันโค้ด";
+          msg.textContent = r.msg; msg.style.color = r.ok ? "#7dffb0" : "#ffb4a2"; msg.style.opacity = 1;
+          if (r.ok) inp.value = "";
+        };
+        go.onclick = run;
+        inp.addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+      }
+    };
+    render();
+  }
+
+  // ---------- โหมดจัดวางปุ่ม (ลากเพื่อย้าย) ----------
+  let edOpen = false;
+  function editLayout() {
+    if (edOpen) return; edOpen = true;
+    const ed = h("div", "xxed", null, document.body);
+    ed.addEventListener("keydown", (e) => e.stopPropagation());
+    const draft = { pos: JSON.parse(JSON.stringify(cfg.pos)), sz: Object.assign({}, cfg.sz) };
+    let sel = null;
+    const done = (ok) => {
+      if (ok) { cfg.pos = draft.pos; cfg.sz = draft.sz; save(); apply(); }
+      ed.remove(); edOpen = false; closed();
+    };
+    opened(() => done(false));
+
+    const bar = h("div", "xxbar", null, ed);
+    h("div", null, "ลากปุ่มเพื่อย้าย · แตะเพื่อเลือก แล้วกด − / + ปรับขนาด", bar);
+    const row = h("div", "xxrow", null, bar);
+    const lab = h("span", null, "ยังไม่ได้เลือกปุ่ม", row);
+    const mk = (t, fn, off) => { const b = h("button", off ? "off" : "", t, row); b.onclick = fn; };
+    const mocks = {};
+    const place = (id) => {
+      const b = BTN[id], m = mocks[id], c = draft.pos[id] || defCenter(id);
+      m.style.left = (c[0] * innerWidth - b.w / 2) + "px";
+      m.style.top = (c[1] * innerHeight - b.h / 2) + "px";
+      m.style.transform = `scale(${cfg.scale * (draft.sz[id] || 1)})`;
+    };
+    const select = (id) => {
+      sel = id;
+      for (const k in mocks) mocks[k].classList.toggle("sel", k === id);
+      lab.textContent = BTN[id].n + " ×" + (draft.sz[id] || 1).toFixed(1);
+    };
+    const size = (d) => {
+      if (!sel) return;
+      draft.sz[sel] = Math.round(Math.min(2.5, Math.max(0.5, (draft.sz[sel] || 1) + d)) * 10) / 10;
+      place(sel); select(sel);
+    };
+    mk("−", () => size(-0.1)); mk("+", () => size(0.1));
+    mk("รีเซ็ตปุ่มนี้", () => { if (!sel) return; delete draft.pos[sel]; delete draft.sz[sel]; place(sel); select(sel); }, 1);
+    mk("รีเซ็ตทั้งหมด", () => { draft.pos = {}; draft.sz = {}; for (const k in mocks) place(k); if (sel) select(sel); }, 1);
+    mk("ยกเลิก", () => done(false), 1);
+    mk("บันทึก", () => done(true));
+
+    for (const id in BTN) {
+      const b = BTN[id], m = h("div", "xxm", b.n, ed);
+      m.style.width = b.w + "px"; m.style.height = b.h + "px";
+      m.style.borderRadius = b.round ? "50%" : "12px";
+      mocks[id] = m; place(id);
+      m.onpointerdown = (e) => {
+        e.preventDefault(); e.stopPropagation(); m.setPointerCapture(e.pointerId); select(id);
+        const c = draft.pos[id] || defCenter(id);
+        m._d = { ox: e.clientX - c[0] * innerWidth, oy: e.clientY - c[1] * innerHeight };
+      };
+      m.onpointermove = (e) => {
+        if (!m._d) return;
+        const sc = cfg.scale * (draft.sz[id] || 1), hw = b.w * sc / 2, hh = b.h * sc / 2;
+        const cx = Math.min(innerWidth - hw, Math.max(hw, e.clientX - m._d.ox));
+        const cy = Math.min(innerHeight - hh, Math.max(hh, e.clientY - m._d.oy));
+        draft.pos[id] = [cx / innerWidth, cy / innerHeight]; place(id);
+      };
+      m.onpointerup = m.onpointercancel = () => { m._d = null; };
+    }
+  }
+
+  const api = { cfg, save, kbd, apply, register, redeem, toast, openSettings, editLayout, ITEMS, game: null, red: new Set(), isOpen: () => openCount > 0 };
+  return api;
+})();
+</script>
+<script>
 const clock={last:performance.now(),dt:16};
 const runtimeScene={getElapsedTime:()=>clock.dt};
 function frame(){
@@ -22,7 +348,7 @@ if (!runtimeScene.__xx) {
   root.style.cssText = "position:fixed;inset:0;z-index:9999;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden";
   document.body.appendChild(root);
   const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, XX.cfg.quality || 1.5));
   root.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -668,11 +994,13 @@ if (!runtimeScene.__xx) {
     S.path = none ? OTHER[Math.floor(Math.random() * 4)] : "วิถีเซียน";
     menu("🌟 ชะตาฟ้ากำหนด\nพรสวรรค์: " + TAL[S.tal][0] + "\nรากวิญญาณ: " + ROOTS[S.root][0] + "\nสายฝึกตน: " + S.path + (none ? "\n(ไร้ราก จึงสุ่มสายอื่นให้)" : ""), []);
   }
-  const KEY = "xx-save";                          // บันทึกระดับพลังในเครื่อง
+  const KEY = "xx-save"; XX.red = new Set();                          // บันทึกระดับพลังในเครื่อง
   try { const d = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (d) { S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
+    if (d) { (d.red || []).forEach((c) => XX.red.add(c)); S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
   setTimeout(() => { if (S.path === undefined) rollFate(); }, 400);
-  setInterval(() => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got })); } catch (e) {} }, 2000);
+  const saveNow = () => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got, red: [...XX.red] })); } catch (e) {} };
+  setInterval(saveNow, 2000);
+  XX.game = { saveNow, give: (k, n) => { got[k] += n; bagText(); tone(700, 1400, 0.25, "triangle"); } };   // ให้ของจากโค้ดรีดีม
 
   let ac = null;
   root.addEventListener("pointerdown", () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); }, true);
@@ -775,7 +1103,7 @@ if (!runtimeScene.__xx) {
   const btn = (text, left, fn) => tap(ui(text, `left:${left}px;top:232px;width:66px;height:52px;border-radius:12px`), fn);
   btn("บ่มเพาะ", 82, () => { if (!S.failing) cultivate(); });
   const help = () => menu("วิธีเล่น\nจอยซ้ายเดิน ลากจอหมุนกล้อง\nกระโดด 3 ครั้ง = วิชาตัวเบา\nวิ่งแล้วกดย่อ = สไลด์\nเข้าใกล้สมุนไพร แร่ หรือซากหมู แล้วกดปุ่มกลางจอ\nกระเป๋า: แตะของเพื่อถือ แตะซ้ำเพื่อเก็บ\nสมาธิแล้วเปิดบ่มเพาะเพื่อใช้หินวิญญาณ", [
-    [S.mute ? "เปิดเสียง" : "ปิดเสียง", () => { S.mute = !S.mute; help(); }],
+    [S.mute ? "เปิดเสียง" : "ปิดเสียง", () => { S.mute = !S.mute; XX.cfg.mute = S.mute; XX.save(); help(); }],
   ]);
   btn("ช่วยเหลือ", 154, () => { if (!S.failing) help(); });
 
@@ -810,12 +1138,14 @@ if (!runtimeScene.__xx) {
   for (let i = 0; i < 14; i++) birds.push(add(box(0.6, 0.05, 0.25), 0x333344, 0, 14, 0));
   for (let i = 0; i < 14; i++) { const r = add(ball(0.22), 0xf5f5f0, rand(-40, 40), 0.2, rand(-50, 20)); r.userData = { dir: rand(0, 6) }; rabbits.push(r); }
   const sword = add(box(0.18, 0.05, 1.5), 0x9fe8ff, 0, -0.05, 0, player, true); sword.visible = false;
-  tap(ui("กระบี่บิน", "left:10px;top:325px;width:66px;height:52px;border-radius:12px"), () => {
+  const flyBtn = ui("กระบี่บิน", "left:10px;top:325px;width:66px;height:52px;border-radius:12px");
+  tap(flyBtn, () => {
     if (S.big >= 4) S.fly = !S.fly; else menu("กระบี่วิญญาณ\nใช้บินได้ตั้งแต่ขั้นใหญ่ 4", []);
   });
   const mb = [...root.children].filter((e) => ["สมาธิ", "บ่มเพาะ", "ช่วยเหลือ", "กระบี่บิน"].includes(e.textContent));
   mb.forEach((e, i) => { e.style.left = (82 + i * 72) + "px"; e.style.top = "232px"; e.style.display = "none"; });
-  tap(ui("เมนู", "left:10px;top:232px;width:66px;height:52px;border-radius:12px"), () => mb.forEach((e) => e.style.display = e.style.display === "none" ? "flex" : "none"));
+  const menuBtn = ui("เมนู", "left:10px;top:232px;width:66px;height:52px;border-radius:12px");
+  tap(menuBtn, () => mb.forEach((e) => e.style.display = e.style.display === "none" ? "flex" : "none"));
   // ---------- กระเป๋าแบบช่อง ลากสลับได้ + ช่องหลัก ----------
   const inv = [0, 1, 2, 3].concat(Array(16).fill(-1)), hot = [-1, -1, -1, -1], KN = ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"];
   let selK = -1;
@@ -867,6 +1197,7 @@ if (!runtimeScene.__xx) {
   };
 
   S.tick = (dt) => {
+    if (document.pointerLockElement && (modal || game || XX.isOpen())) document.exitPointerLock();
     if (game) { game.t += dt; game.run(); }
     for (let i = nums.length - 1; i >= 0; i--) {
       const n = nums[i]; n.t += dt;
@@ -910,7 +1241,7 @@ if (!runtimeScene.__xx) {
       if (d < Math.min(best, 1.6) && player.position.y < 1) { best = d; near = o; }
     }
     useBtn.style.display = near && !S.busy ? "flex" : "none";
-    if (near) useBtn.textContent = near.userData.drop ? "เก็บ" : beasts.includes(near) ? "แล่เนื้อ" : near.userData.ore ? "ขุดแร่" : "เก็บสมุนไพร";
+    if (near) useBtn.textContent = (XX.kbd() ? "[E] " : "") + (near.userData.drop ? "เก็บ" : beasts.includes(near) ? "แล่เนื้อ" : near.userData.ore ? "ขุดแร่" : "เก็บสมุนไพร");
     for (let i = flies.length - 1; i >= 0; i--) {
       const f = flies[i];
       f.t += dt;
@@ -941,7 +1272,8 @@ if (!runtimeScene.__xx) {
     const v = [1, 9, 22, 4, 30][i], life = [0.25, 0.25, 1.1, 0.15, 0.7][i];
     S.fx.push({ m, vx: fx * v, vz: fz * v, life, max: life });
   }
-  tap(ui("โจมตี", "right:125px;bottom:125px;width:85px;height:85px;border-color:#ffb4a2"), attack);
+  const atkBtn = ui("โจมตี", "right:125px;bottom:125px;width:85px;height:85px;border-color:#ffb4a2");
+  tap(atkBtn, attack);
   window.addEventListener("keydown", (e) => {
     if (e.repeat) return;
     if (e.code === "KeyF") attack();
@@ -952,18 +1284,27 @@ if (!runtimeScene.__xx) {
   let joyId = null, lookId = null, lx = 0, ly = 0;
   const moveStick = (e) => {
     const r = stick.getBoundingClientRect();
-    let x = (e.clientX - r.left - r.width / 2) / 50, y = (e.clientY - r.top - r.height / 2) / 50;
+    const u = r.width * 0.385; let x = (e.clientX - r.left - r.width / 2) / u, y = (e.clientY - r.top - r.height / 2) / u;
     const l = Math.max(1, Math.hypot(x, y));
     S.jx = x / l; S.jy = y / l;
     knob.style.transform = `translate(${S.jx * 40}px,${S.jy * 40}px)`;
   };
   stick.onpointerdown = (e) => { e.stopPropagation(); joyId = e.pointerId; moveStick(e); };
-  root.onpointerdown = (e) => { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; };
+  root.onpointerdown = (e) => {
+    if (document.pointerLockElement) { if (e.button === 0) attack(); return; }   // คอม: ล็อกเมาส์อยู่ คลิกซ้าย = โจมตี
+    if (XX.kbd() && XX.cfg.lock && !modal && !game && !XX.isOpen()) { try { const r = root.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) {} }
+    lookId = e.pointerId; lx = e.clientX; ly = e.clientY;
+  };
   window.onpointermove = (e) => {
+    if (document.pointerLockElement) {              // คอม: หมุนกล้องด้วยเมาส์ที่ล็อกไว้
+      S.yaw -= e.movementX * 0.003 * XX.cfg.sens;
+      S.pitch = Math.max(-0.9, Math.min(0.5, S.pitch - e.movementY * 0.0022 * XX.cfg.sens));
+      return;
+    }
     if (e.pointerId === joyId) moveStick(e);
     if (e.pointerId === lookId) {                  // ลากจอเพื่อหมุนกล้อง
-      S.yaw -= (e.clientX - lx) * 0.006;
-      S.pitch = Math.max(-0.9, Math.min(0.5, S.pitch - (e.clientY - ly) * 0.004));
+      S.yaw -= (e.clientX - lx) * 0.006 * XX.cfg.sens;
+      S.pitch = Math.max(-0.9, Math.min(0.5, S.pitch - (e.clientY - ly) * 0.004 * XX.cfg.sens));
       lx = e.clientX; ly = e.clientY;
     }
   };
@@ -980,6 +1321,31 @@ if (!runtimeScene.__xx) {
     paint();
   };
   window.onkeyup = (e) => S.keys[e.code] = false;
+
+  // ---------- คีย์ลัดสำหรับคอม + ปุ่มตั้งค่า + ระบบปรับตำแหน่งปุ่ม ----------
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
+    const closable = modal && [...modal.children].some((c) => c.textContent === "ปิด");
+    if (e.code === "Escape") { if (closable) { modal.remove(); modal = null; } else XX.openSettings("game"); return; }
+    if (e.code === "KeyO") return XX.openSettings("game");
+    if (S.busy || (modal && !closable)) return;
+    if (e.code === "KeyB") openInv();
+    else if (e.code === "KeyV" && !S.failing) cultivate();
+    else if (e.code === "KeyH" && !S.failing) help();
+    else if (e.code === "KeyG") flyBtn.onpointerdown({ stopPropagation() {} });
+    else if (e.code === "KeyZ" && S.weapon === 4) S.aim = !S.aim;
+  });
+  const setBtn = ui("⚙", "width:46px;height:40px;border-radius:10px;font-size:20px");
+  tap(setBtn, () => XX.openSettings("game"));
+  XX.register({ stick, jump: jumpBtn, run: runBtn, lock: lockBtn, dash: dashBtn, crouch: crouchBtn, attack: atkBtn, aim: aimBtn, weapon: weaponBtn, bag: bagBtn, menu: menuBtn, use: useBtn, cfg: setBtn }, () => {
+    S.mute = !!XX.cfg.mute;
+    const l = parseFloat(menuBtn.style.left) || 10, t = parseFloat(menuBtn.style.top) || 232;
+    const step = 72 * Math.max(1, XX.cfg.scale), dir = l + step * mb.length + 66 > innerWidth ? -1 : 1;
+    mb.forEach((e, i) => {                          // เมนูย่อยตามปุ่มเมนูไปด้วย
+      e.style.left = (l + dir * step * (i + 1)) + "px"; e.style.top = t + "px"; e.style.right = e.style.bottom = "auto";
+      e.style.transform = `scale(${XX.cfg.scale})`; e.style.filter = XX.cfg.opacity < 1 ? `opacity(${XX.cfg.opacity})` : "";
+    });
+  });
 
   runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0 };
 }
@@ -1401,6 +1767,8 @@ window.openLobby = (user, start) => {
   stop(lob);
   el("h2", "ล็อบบี้", box);
   el("div", `${myName} · รหัสเพื่อน ${code}`, box);
+  el("button", "⚙ ตั้งค่า", box, () => XX.openSettings("lobby"));
+  el("button", "🎁 รีดีมโค้ด", box, () => XX.openSettings("lobby", "code")).className = "alt";
   const msg = el("div", "", box), say = (t) => msg.textContent = t;
   const uidL = el("div", "UID: " + me, box); uidL.style.cssText = "font-size:11px;opacity:.6;word-break:break-all;user-select:text";
   try { const m = sessionStorage.getItem("mpmsg"); if (m) { say(m); sessionStorage.removeItem("mpmsg"); } } catch (e) {}
