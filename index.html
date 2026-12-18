@@ -46,7 +46,8 @@ if (!runtimeScene.__xx) {
   const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
   const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
   const ball = (r) => new THREE.IcosahedronGeometry(r, 0);
-  const rand = (a, b) => a + Math.random() * (b - a);
+  let wseed = 20260101; const rng = () => { wseed |= 0; wseed = wseed + 0x6D2B79F5 | 0; let t = Math.imul(wseed ^ wseed >>> 15, 1 | wseed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const rand = (a, b) => a + rng() * (b - a);
 
   // ---------- ป่าฝึกเซียน ----------
   add(new THREE.CircleGeometry(130, 64), 0x5f8f62, 0, 0, 0).rotation.x = -Math.PI / 2;
@@ -565,7 +566,7 @@ if (!runtimeScene.__xx) {
       const m = add(g.meat ? box(0.3, 0.2, 0.22) : ball(0.15), g.meat ? 0xe06666 : 0xd58cff, g.target.position.x, 0.5, g.target.position.z, scene, true);
       flies.push({ m, t: -i * 0.15 });
     }
-    g.target.visible = false;
+    g.target.visible = false; window.MP?.carve?.(beasts.indexOf(g.target));
     g.target.userData.wait = g.meat ? 15 : 20;
   }
   const use = () => {
@@ -589,6 +590,7 @@ if (!runtimeScene.__xx) {
       const dx = b.position.x - player.position.x, dz = b.position.z - player.position.z, d = Math.hypot(dx, dz);
       if (b.userData.hp <= 0 || d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
       const dm = w === 3 ? 1 : 2, u = b.userData, ar = u.armor ?? 2, ab = Math.min(ar, dm), tr = dm - ab;
+      if (window.MP?.guest) { if (ab) num(b, "🛡" + ab * 10, "#7dd3fc"); if (tr) num(b, "-" + tr * 10, "#fca5a5"); if (tr && u.hp - tr <= 0) gain(10); MP.hit(beasts.indexOf(b), dm); continue; }
       u.armor = ar - ab; u.hp -= tr;                // เกราะรับก่อน ส่วนที่เกินเป็นความเสียหายจริง
       if (ab) num(b, "🛡" + ab * 10, "#7dd3fc");
       if (tr) num(b, "-" + tr * 10, "#fca5a5");
@@ -597,7 +599,9 @@ if (!runtimeScene.__xx) {
       if (b.userData.hp <= 0) gain(10);
       if (b.userData.hp <= 0) { b.rotation.z = Math.PI / 2; b.position.y = 0.3; }
     }
+    window.MP?.pvp?.(w, a, range);
   };
+  window.MPG = { beasts, num, add, ball };
   // ---------- หลอดสถานะ ขั้นฝึกตน แร่วิญญาณ ----------
   Object.assign(S, { hp: 100, qi: 100, sta: 100, xp: 0, lv: 1, jumps: 0, light: false, med: false });
   for (let i = 0; i < 10; i++) {
@@ -876,6 +880,7 @@ if (!runtimeScene.__xx) {
     let best = 2;
     for (const o of [...herbs, ...beasts]) {
       const u = o.userData, beast = beasts.includes(o);
+      if (beast && window.MP?.guest) { MP.sync(o, beasts.indexOf(o), dt); if (o.visible && u.hp <= 0) { const dd = Math.hypot(o.position.x - player.position.x, o.position.z - player.position.z); if (dd < best && player.position.y < 1) { best = dd; near = o; } } continue; }
       if (!o.visible) {
         u.wait -= dt;
         if (u.wait <= 0) { o.visible = true; place(o); o.rotation.z = 0; if (beast) { u.hp = 3; u.dead = 0; u.armor = 2; } }
@@ -923,7 +928,7 @@ if (!runtimeScene.__xx) {
     S.hold = -1;
     S.combo = (S.combo || 0) + 1;
     tone([900, 500, 300, 200, 700][S.weapon], 90, 0.2, "sawtooth", 0.1);
-    S.onHit(S.weapon);
+    S.onHit(S.weapon); window.MP?.swing?.(S.weapon);
     const a = player.rotation.y, fx = Math.sin(a), fz = Math.cos(a), i = S.weapon;
     const geo = i === 0 ? new THREE.RingGeometry(0.9, 1.5, 20, 1, Math.PI * 1.1, Math.PI * 0.8)
       : i === 1 ? box(0.14, 0.14, 1.8) : i === 4 ? box(0.06, 0.06, 1) : ball(i === 3 ? 0.18 : 0.3);
@@ -1360,6 +1365,7 @@ auth.onAuthStateChanged(async (user) => {
       last = save; ls.removeItem("xx-dirty"); return true;
     } catch (e) { return false; }
   };
+  window.__sync = sync;
   started = true; box.remove();
   window.openLobby(user, window.startGame);
   setInterval(sync, 30000);
@@ -1380,50 +1386,36 @@ auth.onAuthStateChanged(async (user) => {
 </script><script>
 window.openLobby = (user, start) => {
   const db = firebase.database(), me = user.uid, myName = (user.displayName || "ผู้เล่น").slice(0, 20);
+  let myStyle = ""; try { myStyle = localStorage.getItem("xx-style") || ""; } catch (e) {}
   const code = me.slice(0, 8).toUpperCase();
-  const styleNow = () => { try { const v = localStorage.getItem("xx-style"); return ["chibi", "anime", "block", "block2", "block2f", "mc", "mcf"].includes(v) ? v : "mc"; } catch (e) { return "mc"; } };
   const el = (tag, text, parent, fn) => { const d = document.createElement(tag); d.textContent = text; parent?.appendChild(d); if (fn) d.onclick = () => Promise.resolve(fn()).catch(() => say("ทำรายการไม่สำเร็จ")); return d; };
+  el("style", `.mp{background:#0007;border-radius:12px;padding:8px;display:flex;flex-direction:column;gap:6px;font:14px sans-serif;color:#fff}
+.mp input,.mp button{font:inherit;padding:7px;border-radius:8px;border:0}.mp button{background:#ffd166;color:#123b36;font-weight:bold;margin-left:4px}
+.mp .log{max-height:130px;overflow:auto;font-size:13px;word-break:break-word}.mp.ig{position:fixed;right:8px;top:52px;width:270px;max-height:70vh;overflow:auto;z-index:10001;background:#000c}
+#mpt{position:fixed;right:8px;top:8px;z-index:10001;padding:8px 12px;border-radius:10px;border:0;background:#0008;color:#fff;font-size:18px}
+#mpf{position:fixed;right:8px;top:52px;z-index:10000;width:250px;pointer-events:none;font:13px sans-serif;color:#fff;text-shadow:0 0 3px #000}`, document.head);
   const lob = el("div", "", document.body); lob.id = "auth";
   const box = el("div", "", lob); box.className = "box";
-  ["keydown", "keyup"].forEach((n) => lob.addEventListener(n, (e) => e.stopPropagation()));
+  const stop = (n) => ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"].forEach((e) => n.addEventListener(e, (ev) => ev.stopPropagation()));
+  stop(lob);
   el("h2", "ล็อบบี้", box);
   el("div", `${myName} · รหัสเพื่อน ${code}`, box);
-  const base = (c) => c === "mcf" ? "mc" : c === "block2f" ? "block2" : c;
-  const isFem = (c) => c === "mcf" || c === "block2f";
-  const FV = { mc: "mcf", block2: "block2f" };
-  const sel = (k) => {
-    if (styleNow() === k) return;
-    if (host !== me) return say("อยู่ในห้องเพื่อน เปลี่ยนทรงไม่ได้ กดออกจากห้องก่อน");
-    try { localStorage.setItem("xx-style", k); } catch (e) {}
-    paint(); return enter(me);
-  };
-  el("b", "เพศ", box);
-  const genderRow = el("div", "", box);
-  [["m", "ชาย"], ["f", "หญิง"]].forEach(([k, t]) => {
-    el("button", t, genderRow, () => {
-      const c = styleNow();
-      if (k === "f") return isFem(c) ? null : sel(FV[c] || "mcf");
-      return c === "mcf" ? sel("mc") : c === "block2f" ? sel("block2") : null;
-    }).dataset.k = k;
-  });
-  el("b", "ทรงตัวละคร", box);
-  const styleRow = el("div", "", box);
-  [["mc", "มายคราฟต์ (ตามรูป)"], ["block2", "บล็อกตัวสูง (ภาพร่างใหม่)"], ["block", "บล็อกตัวป้อม (ภาพร่างแรก)"], ["anime", "สไตล์อนิเมะ"], ["chibi", "ชิบิ หัวโต"]].forEach(([k, t]) => {
-    el("button", t, styleRow, () => {
-      const c = styleNow();
-      if (base(c) === k) return null;
-      return sel(isFem(c) && FV[k] ? FV[k] : k);
-    }).dataset.k = k;
-  });
-  const paint = () => {
-    const cur = styleNow(), fem = isFem(cur);
-    genderRow.querySelectorAll("button").forEach((b) => { b.style.outline = (b.dataset.k === "f") === fem ? "3px solid #3fb7a5" : "none"; });
-    styleRow.querySelectorAll("button").forEach((b) => { b.style.outline = b.dataset.k === base(cur) ? "3px solid #3fb7a5" : "none"; });
-  };
-  paint();
   const msg = el("div", "", box), say = (t) => msg.textContent = t;
-  el("b", "ห้อง (สูงสุด 4 คน)", box); const team = el("div", "", box);
-  const go = el("button", "เข้าสู่โลก", box, () => !room ? say("ยังเชื่อมต่อห้องไม่ได้") : host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
+  try { const m = sessionStorage.getItem("mpmsg"); if (m) { say(m); sessionStorage.removeItem("mpmsg"); } } catch (e) {}
+
+  // แผงห้อง: รายชื่อ + แชท (ใช้ทั้งในล็อบบี้และในเกม)
+  const pn = el("div", "", box); pn.className = "mp"; stop(pn);
+  el("b", "ห้อง (สูงสุด 4 คน)", pn);
+  const team = el("div", "", pn), chatLog = el("div", "", pn); chatLog.className = "log";
+  const cin = el("input", "", pn); cin.placeholder = "พิมพ์แชท แล้วกด Enter"; cin.maxLength = 120;
+  const sendChat = () => { const t = cin.value.trim(); if (!t || !room) return; cin.value = ""; room.child("chat").push({ n: myName, u: me, t: t.slice(0, 120), at: firebase.database.ServerValue.TIMESTAMP }); };
+  cin.onkeydown = (e) => { if (e.key === "Enter") sendChat(); };
+  const exitBtn = el("button", "ออกจากโลก (กลับล็อบบี้)", pn, async () => {
+    if (!confirm("ออกจากโลกและกลับไปล็อบบี้?")) return;
+    await leave(); await window.__sync?.(); location.reload();
+  }); exitBtn.style.display = "none";
+
+  const go = el("button", "เข้าสู่โลก", box, () => host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
   const back = el("button", "ออกจากห้องเพื่อน", box, () => enter(me)); back.className = "alt";
   const input = el("input", "", box); input.placeholder = "รหัสเพื่อน 8 ตัว"; input.maxLength = 8;
   el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
@@ -1451,72 +1443,165 @@ window.openLobby = (user, start) => {
     el("button", "เข้าร่วม", r, async () => { await db.ref(`invites/${me}/${id}`).remove(); await enter(id); });
   });
 
-  let host, room, slot, playing = false;
+  // ---------- ห้อง ----------
+  let host, room, slot, playing = false, slots = {}, allies = {}, posData = {}, swingN = 0, listeners = [];
+  const others = {}, r2 = (v) => Math.round(v * 100) / 100;
+  const isAlly = (u) => !!(allies[me]?.[u] && allies[u]?.[me]);
+  const on = (ref, ev, fn) => { ref.on(ev, fn); listeners.push(() => ref.off(ev, fn)); };
+  const tgl = el("button", "💬", document.body, () => { pn.style.display = pn.style.display === "none" ? "" : "none"; }); tgl.id = "mpt"; tgl.style.display = "none";
+  const feed = el("div", "", document.body); feed.id = "mpf";
+
   async function leave() {
+    listeners.forEach((f) => f()); listeners = [];
     if (!room) return;
-    room.off();
-    await room.onDisconnect().cancel();
-    if (host === me) await room.remove();
-    else await Promise.all([room.child("slots/" + slot), room.child("pos/" + me)].map(async (r) => { await r.onDisconnect().cancel(); await r.remove().catch(() => {}); }));
-    room = null;
+    const r = room; room = null;
+    await r.onDisconnect().cancel();
+    if (host === me) await r.remove().catch(() => {});
+    else await Promise.all([r.child("slots/" + slot), r.child("pos/" + me)].map(async (x) => { await x.onDisconnect().cancel(); await x.remove().catch(() => {}); }));
+  }
+  function gone(text) {
+    if (playing) { try { sessionStorage.setItem("mpmsg", text); } catch (e) {} location.reload(); }
+    else { say(text); enter(me); }
   }
   async function enter(id) {
     await leave();
-    host = id; room = db.ref("rooms/" + id); slot = null;
-    if (id === me) {
-      await room.onDisconnect().remove();
-      slot = 0; await room.set({ slots: { 0: { uid: me, name: myName, st: styleNow() } } });
-    } else {
+    host = id; room = db.ref("rooms/" + id); slot = null; slots = {}; allies = {}; posData = {}; chatLog.replaceChildren();
+    const mine = { uid: me, name: myName, style: myStyle };
+    if (id === me) { await room.onDisconnect().remove(); slot = 0; await room.set({ slots: { 0: mine } }); }
+    else {
       for (let i = 1; i < 4 && slot === null; i++) {
-        const r = await room.child("slots/" + i).transaction((v) => v ? undefined : { uid: me, name: myName, st: styleNow() }, undefined, false).catch(() => null);
+        const r = await room.child("slots/" + i).transaction((v) => v ? undefined : mine, undefined, false).catch(() => null);
         if (r?.committed) slot = i;
       }
-      if (slot === null) { room = null; await enter(me); return say("ห้องเต็มหรือเข้าไม่ได้"); }
+      if (slot === null) { room = null; await enter(me); return say("ห้องเต็ม เข้าไม่ได้ หรือคุณถูกเตะออก"); }
       await room.child("slots/" + slot).onDisconnect().remove();
       await room.child("pos/" + me).onDisconnect().remove();
     }
     back.style.display = id === me ? "none" : "";
-    room.on("value", (s) => {
-      const v = s.val(), people = Object.values(v?.slots || {});
-      if (id !== me && !people.some((p) => p.uid === id)) { say("หัวหน้าห้องออกแล้ว"); enter(me); return; }
-      team.replaceChildren(); people.forEach((p) => el("div", "• " + p.name, team));
-      draw(people, v?.pos || {});
-      if (v?.started && !playing) { playing = true; lob.style.display = "none"; start(); }
+    const rm = room;
+    on(rm.child("slots"), "value", (s) => {
+      slots = s.val() || {}; const people = Object.values(slots);
+      if (host !== me) {
+        if (!people.some((p) => p.uid === host)) return gone("หัวหน้าห้องปิดห้องแล้ว");
+        if (!people.some((p) => p.uid === me)) return gone("คุณถูกเตะออกจากห้อง");
+      }
+      renderTeam(); syncOthers();
     });
-    if (playing && id === me) await room.child("started").set(true);
+    on(rm.child("allies"), "value", (s) => { allies = s.val() || {}; renderTeam(); });
+    on(rm.child("pos"), "value", (s) => { posData = s.val() || {}; syncOthers(); });
+    on(rm.child("mobs"), "value", (s) => { MP.mobs = s.val() || []; });
+    on(rm.child("started"), "value", (s) => { if (s.val() && !playing) begin(); });
+    on(rm.child("chat").limitToLast(30), "child_added", (s) => {
+      const v = s.val(); if (!v || typeof v.t !== "string") return;
+      const line = `${String(v.n).slice(0, 20)}: ${v.t}`;
+      el("div", line, chatLog); chatLog.scrollTop = 1e9;
+      if (playing && pn.style.display === "none") { const f = el("div", line, feed); setTimeout(() => f.remove(), 6000); }
+    });
+    on(rm.child("pdmg/" + me), "child_added", (s) => {
+      const v = s.val(); s.ref.remove();
+      const G = runtimeScene.__xx;
+      if (!v || !playing || !G || isAlly(v.f)) return;
+      const d = Math.min(20, +v.d || 0); G.S.hp -= d; G.S.med = false; MPG.num(G.player, "-" + d, "#fca5a5");
+    });
+    if (id === me) on(rm.child("hits"), "child_added", (s) => {
+      const h = s.val(); s.ref.remove();
+      const b = window.MPG?.beasts[h?.i], u = b?.userData;
+      if (!b || !playing) return;
+      if (h.c) { if (u.hp <= 0 && b.visible) { b.visible = false; u.wait = 15; u.dead = 0; } return; }
+      if (u.hp <= 0 || !b.visible) return;
+      const dm = Math.min(2, Math.max(1, h.d | 0)), ar = u.armor ?? 2, ab = Math.min(ar, dm), tr = dm - ab;
+      u.armor = ar - ab; u.hp -= tr; u.flash = 0.25; u.angry = u.hp > 0;
+      if (ab) MPG.num(b, "🛡" + ab * 10, "#7dd3fc"); if (tr) MPG.num(b, "-" + tr * 10, "#fca5a5");
+      if (u.hp <= 0) { b.rotation.z = Math.PI / 2; b.position.y = 0.3; }
+    });
+  }
+  function renderTeam() {
+    team.replaceChildren();
+    Object.entries(slots).forEach(([k, p]) => {
+      const r = el("div", (p.uid === host ? "👑 " : "• ") + p.name + (p.uid === me ? " (คุณ)" : "") + " ", team);
+      if (p.uid === me) return;
+      const mineA = allies[me]?.[p.uid], theirs = allies[p.uid]?.[me];
+      el("button", isAlly(p.uid) ? "🤝 พันธมิตร (ยกเลิก)" : mineA ? "รอตอบรับ (ยกเลิก)" : theirs ? "ตอบรับเป็นพันธมิตร" : "⚔ ศัตรู · ขอเป็นพันธมิตร", r,
+        () => room.child(`allies/${me}/${p.uid}`).set(mineA ? null : true));
+      if (host === me) el("button", "เตะ", r, async () => {
+        await room.child("kicked/" + p.uid).set(true);
+        await room.child("slots/" + k).remove(); await room.child("pos/" + p.uid).remove();
+      });
+    });
   }
 
-  // ตัวละครของเพื่อนในโลก
-  const others = {};
-  function draw(people, pos) {
-    const G = runtimeScene.__xx;
-    if (!G) return;
-    for (const id in others) if (!people.some((p) => p.uid === id)) { G.scene.remove(others[id]); delete others[id]; }
-    people.forEach(({ uid, name, st }) => {
-      const p = pos[uid];
-      if (uid === me || !p) return;
+  // ---------- ในโลก ----------
+  const MP = window.MP = { guest: false, mobs: [] };
+  MP.hit = (i, d) => room?.child("hits").push({ i, d });
+  MP.carve = (i) => { if (MP.guest && room && i >= 0) room.child("hits").push({ i, c: 1 }); };
+  MP.swing = () => { swingN++; };
+  MP.sync = (o, i, dt) => {
+    const s = MP.mobs[i]; if (!s) return;
+    const k = Math.min(1, dt * 10), dead = s[3] <= 0;
+    o.visible = !!s[5];
+    if (Math.hypot(o.position.x - s[0], o.position.z - s[1]) > 8) { o.position.x = s[0]; o.position.z = s[1]; }
+    else { o.position.x += (s[0] - o.position.x) * k; o.position.z += (s[1] - o.position.z) * k; }
+    o.rotation.y = s[2]; o.rotation.z = dead ? Math.PI / 2 : 0; o.position.y = dead ? 0.3 : 0;
+    o.userData.hp = s[3]; o.userData.armor = s[4];
+  };
+  MP.pvp = (w, a, range) => {
+    const G = runtimeScene.__xx; if (!playing || !room || !G) return;
+    const p = G.player.position;
+    for (const id in others) {
+      if (isAlly(id)) continue;
+      const g = others[id].g, dx = g.position.x - p.x, dz = g.position.z - p.z, d = Math.hypot(dx, dz);
+      if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
+      const dmg = (w === 3 ? 1 : 2) * 10;
+      room.child("pdmg/" + id).push({ f: me, d: dmg }); MPG.num(g, "-" + dmg, "#fca5a5");
+    }
+  };
+  function begin() {
+    playing = true; MP.guest = host !== me;
+    lob.style.display = "none"; document.body.appendChild(pn); pn.classList.add("ig"); pn.style.display = "none";
+    exitBtn.style.display = ""; tgl.style.display = ""; start(); syncOthers(); frameLoop();
+  }
+  function syncOthers() {
+    const G = runtimeScene.__xx; if (!playing || !G) return;
+    const ids = Object.values(slots).map((p) => p.uid);
+    for (const id in others) if (!ids.includes(id)) { G.scene.remove(others[id].g); delete others[id]; }
+    Object.values(slots).forEach(({ uid, name, style }) => {
+      const p = posData[uid]; if (uid === me || !p) return;
       let o = others[uid];
       if (!o) {
-        o = others[uid] = window.makeAvatar(st);
+        const g = window.makeAvatar(style || null);
         const c = document.createElement("canvas"); c.width = 256; c.height = 64;
         const x = c.getContext("2d"); x.font = "bold 32px sans-serif"; x.textAlign = "center"; x.fillStyle = "#fff"; x.strokeStyle = "#000"; x.lineWidth = 5;
         x.strokeText(name, 128, 42); x.fillText(name, 128, 42);
         const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
-        tag.scale.set(2.4, 0.6, 1); tag.position.y = ({ chibi: 2.15, anime: 2.5, block: 2.75, block2: 2.95, block2f: 2.95 })[st] || 2.6; o.add(tag);
-        o.position.set(p.x, p.y, p.z); G.scene.add(o);
+        tag.scale.set(2.4, 0.6, 1); tag.position.y = 2.9; g.add(tag);
+        g.position.set(p.x, p.y, p.z); G.scene.add(g); o = others[uid] = { g, n: p.a || 0 };
       }
-      o.position.set(p.x, p.y, p.z); o.rotation.y = p.r;
+      o.t = p;
+      if ((p.a || 0) !== o.n) {                       // เห็นเพื่อนโจมตี
+        o.n = p.a || 0;
+        try { const m = MPG.add(MPG.ball(0.3), 0x7ff6ff, p.x + Math.sin(p.r), p.y + 1.2, p.z + Math.cos(p.r), G.scene, true); setTimeout(() => G.scene.remove(m), 250); } catch (e) {}
+      }
     });
+  }
+  function frameLoop() {
+    requestAnimationFrame(frameLoop);
+    for (const id in others) {
+      const o = others[id], g = o.g, t = o.t; if (!t) continue;
+      g.position.x += (t.x - g.position.x) * 0.25; g.position.y += (t.y - g.position.y) * 0.25; g.position.z += (t.z - g.position.z) * 0.25;
+      const dr = Math.atan2(Math.sin(t.r - g.rotation.y), Math.cos(t.r - g.rotation.y)); g.rotation.y += dr * 0.25;
+    }
   }
   let sent = "";
   setInterval(() => {
-    const G = runtimeScene.__xx;
-    if (!playing || !room || !G) return;
-    const q = G.player.position, n = (v) => Math.round(v * 100) / 100;
-    const p = { x: n(q.x), y: n(q.y), z: n(q.z), r: n(G.player.rotation.y) };
+    const G = runtimeScene.__xx; if (!playing || !room || !G) return;
+    const q = G.player.position, p = { x: r2(q.x), y: r2(q.y), z: r2(q.z), r: r2(G.player.rotation.y), a: swingN };
     const key = host + JSON.stringify(p);
     if (key !== sent) { sent = key; room.child("pos/" + me).set(p).catch(() => { sent = ""; }); }
   }, 100);
+  setInterval(() => {                                   // หัวหน้าห้องส่งสถานะสัตว์อสูรให้เพื่อน
+    if (!playing || !room || host !== me || Object.keys(slots).length < 2 || !window.MPG) return;
+    room.child("mobs").set(MPG.beasts.map((b) => [r2(b.position.x), r2(b.position.z), r2(b.rotation.y), b.userData.hp, b.userData.armor ?? 2, b.visible ? 1 : 0])).catch(() => {});
+  }, 200);
 
   db.ref("codes/" + code).transaction((v) => v ? undefined : me, undefined, false).catch(() => {});
   enter(me).catch(() => say("เชื่อมต่อห้องไม่ได้ ตรวจ databaseURL และ Rules"));
