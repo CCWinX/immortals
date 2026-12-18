@@ -1,0 +1,1525 @@
+<!doctype html>
+<html lang="th"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>ป่าฝึกเซียน</title>
+<meta name="claude:search" content="เกม 3D มุมมองบุคคลที่สามในป่าแนวฝึกเซียน บังคับศิษย์เซียนให้เดิน วิ่ง กระโดด และชิฟล็อกด้วยปุ่มบนจอหรือคีย์บอร์ด.">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#a9d6cf}</style>
+</head><body>
+<p id="load" style="text-align:center;margin-top:45vh;font:bold 20px sans-serif;color:#1f4a40">กำลังเข้าป่าฝึกเซียน…</p>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const clock={last:performance.now(),dt:16};
+const runtimeScene={getElapsedTime:()=>clock.dt};
+function frame(){
+// เกม 3D ป่าฝึกเซียน
+if (!runtimeScene.__xx) {
+  if (typeof THREE === "undefined") return; // ต้องมีกล่อง 3D (3D Box) ในฉาก 1 อัน
+  document.getElementById("xx-root")?.remove();
+
+  // ---------- หน้าจอ ----------
+  const root = document.createElement("div");
+  root.id = "xx-root";
+  root.style.cssText = "position:fixed;inset:0;z-index:9999;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden";
+  document.body.appendChild(root);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  root.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0xa9d6cf);
+  scene.fog = new THREE.Fog(0xa9d6cf, 15, 130);
+  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 300);
+  scene.add(new THREE.HemisphereLight(0xe8fff8, 0x35523f, 0.9));
+  const sun = new THREE.DirectionalLight(0xffe2b8, 0.7);
+  sun.position.set(20, 30, 10);
+  scene.add(sun);
+
+  const cache = {};                                // ใช้วัสดุซ้ำ โหลดเร็วขึ้น
+  const mat = (c, glow) => glow ? new THREE.MeshLambertMaterial({ color: c, emissive: c })
+    : (cache[c] ||= new THREE.MeshLambertMaterial({ color: c }));
+  function add(geo, color, x, y, z, parent = scene, glow = false) {
+    const m = new THREE.Mesh(geo, mat(color, glow));
+    m.position.set(x, y, z);
+    parent.add(m);
+    return m;
+  }
+  const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
+  const cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s);
+  const ball = (r) => new THREE.IcosahedronGeometry(r, 0);
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // ---------- ป่าฝึกเซียน ----------
+  add(new THREE.CircleGeometry(130, 64), 0x5f8f62, 0, 0, 0).rotation.x = -Math.PI / 2;
+  for (let z = 6; z > -40; z -= 1.6)               // ทางเดินหิน
+    add(cyl(0.9, 0.9, 0.1), 0xb9bfb4, rand(-0.3, 0.3), 0.03, z);
+
+  const solids = []; // สิ่งที่เดินชน
+  function spot() {
+    let x, z;
+    do { x = rand(-110, 110); z = rand(-110, 110); }
+    while (Math.abs(x) < 4 || Math.hypot(x, z) < 8 || Math.abs(x - 38) < 6 || Math.hypot(x + 45, z + 35) < 14);
+    return [x, z];
+  }
+  for (let i = 0; i < 650; i++) {                   // ต้นสนและต้นท้อ
+    const [x, z] = spot(), h = rand(3, 6);
+    add(cyl(0.2, 0.4, h), 0x5a3d2e, x, h / 2, z);
+    if (i % 3 === 0) {
+      for (let j = 0; j < 4; j++)
+        add(ball(rand(1, 1.6)), 0xf4a6c0, x + rand(-1.2, 1.2), h + rand(-0.3, 1), z + rand(-1.2, 1.2));
+    } else {
+      for (let j = 0; j < 3; j++)
+        add(new THREE.ConeGeometry(2.2 - j * 0.5, 1.8, 8), 0x2f6f5a, x, h - 0.5 + j * 1.1, z);
+    }
+    solids.push([x, z, 0.5]);
+  }
+  for (let i = 0; i < 150; i++) {                   // กอไผ่
+    const [x, z] = spot();
+    for (let j = 0; j < 5; j++) {
+      const h = rand(5, 9), bx = x + rand(-0.8, 0.8), bz = z + rand(-0.8, 0.8);
+      add(cyl(0.08, 0.1, h, 6), 0x8fbf5f, bx, h / 2, bz);
+      add(ball(0.5), 0x6fae5a, bx, h, bz).scale.y = 0.4;
+    }
+    solids.push([x, z, 0.9]);
+  }
+  for (let i = 0; i < 600; i++) {                  // พุ่มไม้
+    const [x, z] = spot(), r = rand(0.35, 0.8), c = i % 2 ? 0x3f7f52 : 0x56995a;
+    add(ball(r), c, x, r * 0.6, z);
+    add(ball(r * 0.7), c, x + r * 0.8, r * 0.4, z + rand(-0.4, 0.4));
+    if (i % 5 === 0) add(ball(0.14), 0xf4a6c0, x, r * 1.55, z); // ดอกไม้บนพุ่ม
+  }
+  for (let i = 0; i < 70; i++) {                   // โขดหิน
+    const [x, z] = spot(), r = rand(0.5, 1.5);
+    add(ball(r), 0x7d8a86, x, r * 0.4, z).scale.y = 0.7;
+    solids.push([x, z, r * 0.8]);
+  }
+  add(box(9, 0.06, 240), 0x4aa3d8, 38, 0.04, 0);        // แม่น้ำ
+  add(cyl(12, 12, 0.06, 24), 0x4aa3d8, -45, 0.04, -35);  // ทะเลสาบ
+  for (const s of [-1, 1]) {                       // ซุ้มประตูสำนัก
+    add(cyl(0.3, 0.35, 6), 0xa83232, s * 3, 3, -14);
+    solids.push([s * 3, -14, 0.35]);
+  }
+  add(box(8, 0.5, 0.6), 0xa83232, 0, 5.2, -14);
+  add(box(9.5, 0.3, 1.4), 0x24484a, 0, 6.2, -14);
+  add(box(2, 0.8, 0.7), 0xe0b64a, 0, 5.7, -14);
+
+  for (let i = 0; i < 9; i++) {                    // ภูเขาลอยฟ้า
+    const a = i * 0.7, g = new THREE.Group();
+    g.position.set(Math.cos(a) * 125, rand(12, 28), Math.sin(a) * 125);
+    add(new THREE.ConeGeometry(6, 14, 7), 0x6c817c, 0, -7, 0, g).rotation.x = Math.PI;
+    add(cyl(6, 6, 1.2), 0x4f8a63, 0, 0.4, 0, g);
+    add(new THREE.ConeGeometry(2, 5, 6), 0x2f6f5a, 1, 3.5, 0, g);
+    scene.add(g);
+  }
+  // รวมป่าเป็นก้อนเดียวต่อสี เพื่อให้ลื่นขึ้น
+  const groups = {};
+  for (const m of scene.children.filter((o) => o.isMesh)) {
+    m.updateMatrix();
+    const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    g.applyMatrix4(m.matrix);
+    (groups[m.material.color.getHex()] ||= []).push(g.attributes.position.array);
+    m.geometry.dispose();
+  }
+  scene.children = scene.children.filter((o) => !o.isMesh);
+  for (const color in groups) {
+    const all = new Float32Array(groups[color].reduce((n, a) => n + a.length, 0));
+    let at = 0;
+    for (const a of groups[color]) { all.set(a, at); at += a.length; }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(all, 3));
+    g.computeVertexNormals();
+    scene.add(new THREE.Mesh(g, mat(Number(color))));
+  }
+  const spirits = [];                              // ละอองพลังปราณ
+  for (let i = 0; i < 80; i++)
+    spirits.push(add(ball(0.05), 0x9ffcff, rand(-25, 25), rand(0.5, 5), rand(-25, 25), scene, true));
+
+  // ---------- ผู้เล่น (ศิษย์เซียน) ----------
+  // ---------- ตัวละคร 2 สไตล์: "anime" (ตัวเรียว) และ "chibi" (หัวโต) ----------
+  // ---------- ตัวละครสไตล์ "block" ตามภาพร่าง (หัวเล็ก ลำตัวกว้าง แขนยาวเท่าลำตัว ขาเป็นแท่ง) ----------
+  const makeBlock = () => {
+    const g = new THREE.Group();
+    const W = 0xf2f4f8, TEAL = 0x2e6f8e, MINT = 0x3fb7a5, GOLD = 0xe0b64a, SKIN = 0xf0c9a5, HAIR = 0x17171c, PANT = 0x2b3a4a, PANT2 = 0x232f3b, BOOT = 0x1d2730;
+    const chest = add(box(0.79, 0.91, 0.45), W, 0, 1.285, 0, g);
+    add(box(0.81, 0.1, 0.46), TEAL, 0, -0.3, 0, chest);
+    add(ball(0.06), MINT, 0, -0.3, 0.24, chest, true);
+    for (const s of [-1, 1]) { const c = add(box(0.08, 0.5, 0.02), TEAL, s * 0.1, 0.18, 0.235, chest); c.rotation.z = -s * 0.45; }
+    add(box(0.5, 0.4, 0.5), SKIN, 0, 1.94, 0, g);                       // หัว
+    for (const s of [-1, 1]) {
+      add(box(0.07, 0.09, 0.02), 0x1b1b24, s * 0.12, 1.97, 0.26, g);   // ตา
+      add(box(0.035, 0.035, 0.02), 0x8a4a3a, s * 0.1, 1.865, 0.26, g); // มุมปาก
+    }
+    add(box(0.17, 0.035, 0.02), 0x8a4a3a, 0, 1.845, 0.26, g);          // ยิ้ม
+    add(box(0.54, 0.12, 0.54), HAIR, 0, 2.15, 0, g);                    // ผมด้านบน
+    add(box(0.54, 0.1, 0.06), HAIR, 0, 2.07, 0.26, g);                  // หน้าม้า
+    add(box(0.54, 0.35, 0.06), HAIR, 0, 1.96, -0.27, g);                // ผมด้านหลัง
+    add(box(0.2, 0.2, 0.2), HAIR, 0, 2.32, -0.05, g);                   // มวยผม
+    add(box(0.26, 0.05, 0.24), MINT, 0, 2.22, -0.05, g);
+    add(box(0.3, 0.03, 0.03), GOLD, 0, 2.32, -0.05, g).rotation.z = 0.2;
+    const hair = new THREE.Group();                                     // ผมหางยาว แกว่งตามการวิ่ง
+    hair.position.set(0, 2.05, -0.31); g.add(hair);
+    add(box(0.2, 0.9, 0.08), HAIR, 0, -0.45, 0, hair);
+    add(box(0.22, 0.06, 0.1), MINT, 0, -0.12, 0, hair);
+    const limb = (x, y, c1, c2, w, d, l1, l2, boot) => {
+      const p = new THREE.Group(), low = new THREE.Group();
+      p.position.set(x, y, 0);
+      add(box(w, l1, d), c1, 0, -l1 / 2, 0, p);
+      low.position.y = -l1;
+      add(box(w, l2, d), c2, 0, -l2 / 2, 0, low);
+      if (boot) add(box(w + 0.02, 0.12, d + 0.1), BOOT, 0, -l2 + 0.06, 0.03, low);
+      p.add(low); g.add(p); p.userData.low = low;
+      return p;
+    };
+    const legL = limb(-0.2, 0.83, PANT, PANT2, 0.39, 0.42, 0.41, 0.42, true), legR = limb(0.2, 0.83, PANT, PANT2, 0.39, 0.42, 0.41, 0.42, true);
+    const armL = limb(-0.57, 1.7, W, SKIN, 0.34, 0.34, 0.45, 0.44, false), armR = limb(0.57, 1.7, W, SKIN, 0.34, 0.34, 0.45, 0.44, false);
+    Object.assign(g.userData, { chest, hair, legL, legR, armL, armR });
+    return g;
+  };
+  // ---------- สไตล์ "block2" ตามภาพร่างที่สอง (ตัวสูง ขายาว เอวสองชั้น แขนบนเรียว แขนล่างบาน บูทใหญ่) ----------
+  const makeBlock2 = () => {
+    const g = new THREE.Group();
+    const W = 0xf2f4f8, IN = 0xd5e6ee, TEAL = 0x2e6f8e, MINT = 0x3fb7a5, GOLD = 0xe0b64a, SKIN = 0xf0c9a5, HAIR = 0x17171c, PANT = 0x2b3a4a, BOOT = 0x1d2730;
+    const chest = add(box(0.69, 0.486, 0.34), W, 0, 1.753, 0, g);
+    for (const s of [-1, 1]) { const c = add(box(0.07, 0.42, 0.02), TEAL, s * 0.09, 0, 0.18, chest); c.rotation.z = -s * 0.45; }
+    add(box(0.53, 0.225, 0.3), TEAL, 0, 1.3975, 0, g);                 // เอวชั้นบน (ผ้าคาดเอว)
+    add(ball(0.05), GOLD, 0, 1.3975, 0.16, g, true);
+    add(box(0.53, 0.175, 0.3), IN, 0, 1.1975, 0, g);                    // เอวชั้นล่าง
+    const hy = 2.166;
+    add(box(0.364, 0.34, 0.36), SKIN, 0, hy, 0, g);                     // หัว
+    for (const s of [-1, 1]) {
+      add(box(0.06, 0.08, 0.02), 0x1b1b24, s * 0.09, hy + 0.01, 0.191, g);
+      add(box(0.03, 0.03, 0.02), 0xffffff, s * 0.09 + 0.015, hy + 0.035, 0.2, g);
+    }
+    add(box(0.12, 0.03, 0.02), 0x8a4a3a, 0, hy - 0.09, 0.191, g);
+    add(box(0.4, 0.1, 0.4), HAIR, 0, hy + 0.2, 0, g);
+    add(box(0.4, 0.09, 0.05), HAIR, 0, hy + 0.12, 0.19, g);
+    add(box(0.4, 0.3, 0.05), HAIR, 0, hy - 0.02, -0.2, g);
+    add(box(0.16, 0.16, 0.16), HAIR, 0, hy + 0.34, -0.04, g);          // มวยผม
+    add(box(0.2, 0.04, 0.2), MINT, 0, hy + 0.27, -0.04, g);
+    add(box(0.26, 0.03, 0.03), GOLD, 0, hy + 0.34, -0.04, g).rotation.z = 0.2;
+    const hair = new THREE.Group();                                     // ผมหางยาว แกว่งตามการวิ่ง
+    hair.position.set(0, hy + 0.1, -0.24); g.add(hair);
+    add(box(0.18, 0.95, 0.07), HAIR, 0, -0.475, 0, hair);
+    add(box(0.2, 0.05, 0.09), MINT, 0, -0.12, 0, hair);
+    const limb = (x, y, c1, c2, w1, d1, w2, d2, l1, l2, tail) => {
+      const p = new THREE.Group(), low = new THREE.Group();
+      p.position.set(x, y, 0);
+      add(box(w1, l1, d1), c1, 0, -l1 / 2, 0, p);
+      low.position.y = -l1;
+      add(box(w2, l2, d2), c2, 0, -l2 / 2, 0, low);
+      tail(low, l2);
+      p.add(low); g.add(p); p.userData.low = low;
+      return p;
+    };
+    const toe = (low, l2) => add(box(0.32, 0.1, 0.42), BOOT, 0, -l2 + 0.05, 0.04, low);
+    const cuff = (low, l2) => { add(box(0.27, 0.05, 0.27), TEAL, 0, -l2 + 0.025, 0, low); add(box(0.13, 0.12, 0.13), SKIN, 0, -l2 - 0.05, 0, low); };
+    const legL = limb(-0.155, 1.11, PANT, BOOT, 0.27, 0.28, 0.3, 0.34, 0.555, 0.555, toe), legR = limb(0.155, 1.11, PANT, BOOT, 0.27, 0.28, 0.3, 0.34, 0.555, 0.555, toe);
+    const armL = limb(-0.42, 1.95, W, IN, 0.14, 0.14, 0.25, 0.25, 0.486, 0.54, cuff), armR = limb(0.42, 1.95, W, IN, 0.14, 0.14, 0.25, 0.25, 0.486, 0.54, cuff);
+    Object.assign(g.userData, { chest, hair, legL, legR, armL, armR });
+    return g;
+  };
+  // ---------- โมเดลหญิง "block2f" ตามภาพร่างที่สาม (อกแคบ เอวหลายชั้น สะโพกกว้างกว่าเอว ผมยาว+มวยคู่) ----------
+  const makeBlock2F = () => {
+    const g = new THREE.Group();
+    const W = 0xf2f4f8, IN = 0xd5e6ee, TEAL = 0x2e6f8e, MINT = 0x3fb7a5, GOLD = 0xe0b64a, ROSE = 0xe86a8a, SKIN = 0xf0c9a5, HAIR = 0x17171c, PANT = 0x2b3a4a, BOOT = 0x1d2730;
+    const chest = add(box(0.445, 0.5, 0.3), W, 0, 1.715, 0, g);
+    for (const s of [-1, 1]) { const c = add(box(0.06, 0.4, 0.02), TEAL, s * 0.07, 0.02, 0.16, chest); c.rotation.z = -s * 0.5; }   // คอวี
+    add(box(0.14, 0.08, 0.04), ROSE, 0, 0.2, 0.17, chest);                // โบว์ที่ปก
+    add(box(0.41, 0.12, 0.28), TEAL, 0, 1.405, 0, g);                      // ผ้าคาดเอว
+    add(ball(0.045), GOLD, 0, 1.405, 0.15, g, true);
+    add(box(0.41, 0.1, 0.28), IN, 0, 1.295, 0, g);                         // เอวชั้นกลาง
+    add(box(0.54, 0.1, 0.32), W, 0, 1.195, 0, g);                          // สะโพก
+    for (const s of [-1, 1]) {                                              // ชายกระโปรงหน้า-หลัง
+      const f = add(box(0.34, 0.3, 0.03), W, 0, 1.0, s * 0.175, g); f.rotation.x = -s * 0.1;
+      add(box(0.36, 0.04, 0.04), TEAL, 0, 0.865, s * 0.19, g);
+    }
+    const hy = 2.12, fz = 0.176;
+    add(box(0.33, 0.31, 0.33), SKIN, 0, hy, 0, g);                         // หัว
+    for (const s of [-1, 1]) {
+      add(box(0.055, 0.08, 0.02), 0x1f4d5c, s * 0.085, hy, fz, g);
+      add(box(0.03, 0.03, 0.02), 0xffffff, s * 0.085 + 0.014, hy + 0.025, fz + 0.011, g);
+      add(box(0.08, 0.014, 0.02), 0x1b1b24, s * 0.093, hy + 0.05, fz, g);  // ขนตา
+      add(box(0.07, 0.04, 0.02), 0xf4a3a0, s * 0.115, hy - 0.07, fz, g);   // แก้ม
+    }
+    add(box(0.06, 0.02, 0.02), 0xd9707a, 0, hy - 0.085, fz, g);            // ปากชมพู
+    add(box(0.37, 0.09, 0.37), HAIR, 0, hy + 0.18, 0, g);
+    add(box(0.37, 0.08, 0.05), HAIR, 0, hy + 0.11, 0.175, g);
+    add(box(0.37, 0.34, 0.05), HAIR, 0, hy - 0.04, -0.18, g);
+    add(box(0.07, 0.05, 0.03), ROSE, 0.12, hy + 0.1, 0.2, g);              // กิ๊บติดผม
+    for (const s of [-1, 1]) {
+      add(box(0.05, 0.4, 0.14), HAIR, s * 0.19, hy - 0.1, 0.02, g);        // ปอยผมข้างหน้า
+      add(box(0.13, 0.13, 0.13), HAIR, s * 0.17, hy + 0.3, -0.03, g);      // มวยคู่
+      add(box(0.15, 0.03, 0.15), MINT, s * 0.17, hy + 0.235, -0.03, g);
+    }
+    const hair = new THREE.Group();                                         // ผมยาวด้านหลัง แกว่งตามการวิ่ง
+    hair.position.set(0, hy + 0.1, -0.23); g.add(hair);
+    add(box(0.3, 1.05, 0.07), HAIR, 0, -0.525, 0, hair);
+    add(box(0.32, 0.05, 0.09), ROSE, 0, -0.14, 0, hair);
+    const limb = (x, y, c1, c2, w1, d1, w2, d2, l1, l2, tail) => {
+      const p = new THREE.Group(), low = new THREE.Group();
+      p.position.set(x, y, 0);
+      add(box(w1, l1, d1), c1, 0, -l1 / 2, 0, p);
+      low.position.y = -l1;
+      add(box(w2, l2, d2), c2, 0, -l2 / 2, 0, low);
+      tail(low, l2);
+      p.add(low); g.add(p); p.userData.low = low;
+      return p;
+    };
+    const toe = (low, l2) => add(box(0.3, 0.1, 0.42), BOOT, 0, -l2 + 0.05, 0.04, low);
+    const cuff = (low, l2) => { add(box(0.26, 0.05, 0.26), TEAL, 0, -l2 + 0.025, 0, low); add(box(0.12, 0.12, 0.12), SKIN, 0, -l2 - 0.05, 0, low); };
+    const legL = limb(-0.16, 1.145, PANT, BOOT, 0.25, 0.26, 0.31, 0.34, 0.525, 0.62, toe), legR = limb(0.16, 1.145, PANT, BOOT, 0.25, 0.26, 0.31, 0.34, 0.525, 0.62, toe);
+    const armL = limb(-0.4, 1.92, W, IN, 0.14, 0.14, 0.24, 0.24, 0.42, 0.48, cuff), armR = limb(0.4, 1.92, W, IN, 0.14, 0.14, 0.24, 0.24, 0.42, 0.48, cuff);
+    for (const s of [-1, 1]) add(box(0.22, 0.1, 0.26), TEAL, s * 0.3, 1.97, 0, g);   // บ่า
+    Object.assign(g.userData, { chest, hair, legL, legR, armL, armR });
+    return g;
+  };
+  // ---------- สไตล์ "mc" สัดส่วนแบบมายคราฟต์ (หัวลูกบาศก์ ลำตัวแบน แขนขาเป็นแท่งสี่เหลี่ยม) ----------
+  const makeMC = (fem) => {
+    const g = new THREE.Group(), u = 0.065;
+    const W = 0xf2f4f8, TEAL = 0x2e6f8e, MINT = 0x3fb7a5, GOLD = 0xe0b64a, ROSE = 0xe86a8a, SKIN = 0xf0c9a5, HAIR = 0x17171c, PANT = 0x2b3a4a, BOOT = 0x1d2730;
+    const chest = add(box(8 * u, 12 * u, 4 * u), W, 0, 18 * u, 0, g);
+    for (const s of [-1, 1]) { const c = add(box(0.06, 0.4, 0.02), TEAL, s * 0.09, 0.16, 0.14, chest); c.rotation.z = -s * 0.5; }
+    add(box(0.54, 0.1, 0.28), TEAL, 0, -0.3, 0, chest);
+    add(ball(0.045), GOLD, 0, -0.3, 0.15, chest, true);
+    if (fem) {
+      add(box(0.12, 0.07, 0.03), ROSE, 0, 0.3, 0.145, chest);
+      add(box(0.58, 0.14, 0.32), W, 0, 0.72, 0, g);                        // กระโปรงสั้น
+      add(box(0.6, 0.03, 0.34), TEAL, 0, 0.655, 0, g);
+    }
+    const hy = 28 * u, hz = 4 * u + 0.011;
+    add(box(8 * u, 8 * u, 8 * u), SKIN, 0, hy, 0, g);                      // หัวลูกบาศก์
+    for (const s of [-1, 1]) {
+      add(box(2 * u, u, 0.02), 0xffffff, s * 2.5 * u, hy - 0.03, hz, g);   // ตาขาว
+      add(box(u, u, 0.02), 0x2a2a6a, s * 2 * u, hy - 0.03, hz + 0.011, g); // ตาดำ
+      if (fem) add(box(2.2 * u, 0.014, 0.02), 0x1b1b24, s * 2.5 * u, hy + 0.02, hz, g); // ขนตา
+    }
+    add(box(2 * u, u, 0.02), fem ? 0xd9707a : 0x8a4a3a, 0, hy - 2.5 * u, hz, g);          // ปาก
+    add(box(8 * u + 0.04, 2 * u, 8 * u + 0.04), HAIR, 0, hy + 3 * u + 0.01, 0, g);        // ผมด้านบน
+    add(box(8 * u + 0.04, u, 0.04), HAIR, 0, hy + 1.5 * u, 4 * u + 0.02, g);              // หน้าม้า
+    add(box(8 * u + 0.04, fem ? 7 * u : 5 * u, 0.04), HAIR, 0, hy + (fem ? 0.5 : 1.5) * u, -4 * u - 0.02, g);
+    for (const s of [-1, 1]) {
+      if (fem) add(box(0.05, 0.4, 0.14), HAIR, s * (4 * u + 0.025), hy - 0.1, 0.02, g);   // ปอยผมข้างหน้า
+      else add(box(0.04, 3 * u, 8 * u), HAIR, s * (4 * u + 0.02), hy + 2.5 * u, 0, g);
+    }
+    for (const bx of fem ? [-0.17, 0.17] : [0]) {                                          // มวยผม (คู่ในแบบหญิง)
+      add(box(0.15, 0.15, 0.15), HAIR, bx, hy + 4 * u + 0.09, -0.04, g);
+      add(box(0.17, 0.03, 0.17), MINT, bx, hy + 4 * u + 0.02, -0.04, g);
+    }
+    if (fem) add(box(0.07, 0.05, 0.03), ROSE, 0.12, hy + 0.1, 4 * u + 0.03, g);
+    const hair = new THREE.Group();                                                        // หางผม แกว่งตามการวิ่ง
+    hair.position.set(0, hy + 0.1, -4 * u - 0.06); g.add(hair);
+    const hl = fem ? 1.0 : 0.5;
+    add(box(fem ? 0.3 : 0.16, hl, 0.07), HAIR, 0, -hl / 2, 0, hair);
+    add(box(fem ? 0.32 : 0.18, 0.05, 0.09), fem ? ROSE : MINT, 0, -0.12, 0, hair);
+    const limb = (x, y, c1, c2, w, d, l1, l2, tail) => {
+      const p = new THREE.Group(), low = new THREE.Group();
+      p.position.set(x, y, 0);
+      add(box(w, l1, d), c1, 0, -l1 / 2, 0, p);
+      low.position.y = -l1;
+      add(box(w, l2, d), c2, 0, -l2 / 2, 0, low);
+      tail(low, l2, w, d);
+      p.add(low); g.add(p); p.userData.low = low;
+      return p;
+    };
+    const boot = (low, l2, w, d) => add(box(w + 0.02, 0.12, d + 0.04), BOOT, 0, -l2 + 0.06, 0.02, low);
+    const hand = (low, l2, w, d) => add(box(w + 0.006, 0.19, d + 0.006), SKIN, 0, -l2 + 0.095, 0, low);
+    const aw = fem ? 3 * u : 4 * u, ax = 4 * u + aw / 2 + 0.005;
+    const legL = limb(-2 * u - 0.003, 12 * u, PANT, PANT, 4 * u, 4 * u, 0.39, 0.39, boot), legR = limb(2 * u + 0.003, 12 * u, PANT, PANT, 4 * u, 4 * u, 0.39, 0.39, boot);
+    const armL = limb(-ax, 24 * u - 0.02, W, W, aw, 4 * u, 0.39, 0.39, hand), armR = limb(ax, 24 * u - 0.02, W, W, aw, 4 * u, 0.39, 0.39, hand);
+    Object.assign(g.userData, { chest, hair, legL, legR, armL, armR });
+    return g;
+  };
+  window.makeAvatar = (style) => {
+    if (style === "mcf") return makeMC(true);
+    if (style === "block2f") return makeBlock2F();
+    if (style === "block") return makeBlock();
+    if (style === "block2") return makeBlock2();
+    if (style !== "anime" && style !== "chibi") return makeMC(false);
+    const chibi = style === "chibi", g = new THREE.Group();
+    const W = 0xf2f4f8, IN = 0xd5e6ee, TEAL = 0x2e6f8e, MINT = 0x3fb7a5, GOLD = 0xe0b64a, SKIN = 0xf0c9a5, HAIR = 0x17171c, PANT = 0x2b3a4a, BOOT = 0x1d2730;
+    const hip = chibi ? 0.46 : 0.82, cy = chibi ? 0.78 : 1.38, ch = chibi ? 0.34 : 0.46, cw = chibi ? 0.46 : 0.5;
+    const hs = chibi ? 0.74 : 0.34, hh = chibi ? 0.64 : 0.38, hy = chibi ? 1.28 : 1.86;
+    // ลำตัว
+    const chest = add(box(cw, ch, 0.3), W, 0, cy, 0, g);
+    for (const s of [-1, 1]) { const c = add(box(0.06, ch * 0.9, 0.02), TEAL, s * 0.07, 0, 0.16, chest); c.rotation.z = -s * 0.35; }
+    const by = cy - ch / 2 - 0.03;
+    add(box(cw * 0.95, 0.09, 0.34), TEAL, 0, by, 0, g);
+    add(ball(0.045), MINT, 0, by, 0.19, g, true);
+    add(box(cw * 0.9, 0.2, 0.3), W, 0, hip + 0.02, 0, g);
+    const wh = by - 0.045 - (hip + 0.12);
+    if (wh > 0.02) add(box(cw * 0.8, wh, 0.26), IN, 0, hip + 0.12 + wh / 2, 0, g);
+    if (chibi) add(box(0.5, 0.16, 0.34), W, 0, by - 0.1, 0, g);
+    else for (const s of [-1, 1]) {            // ชายเสื้อคลุมหน้า-หลัง
+      const f = add(box(0.3, 0.6, 0.03), W, 0, by - 0.33, s * 0.19, g); f.rotation.x = -s * 0.1;
+      add(box(0.32, 0.05, 0.04), TEAL, 0, by - 0.62, s * 0.215, g);
+    }
+    // หัวและใบหน้า
+    add(box(hs, hh, hs), SKIN, 0, hy, 0, g);
+    const fz = hs / 2 + 0.011;
+    for (const s of [-1, 1]) {
+      const ex = s * hs * (chibi ? 0.24 : 0.22);
+      add(box(chibi ? 0.13 : 0.06, chibi ? 0.17 : 0.09, 0.02), chibi ? 0x1b1b24 : 0x1f4d5c, ex, hy - 0.02, fz, g);
+      add(box(0.035, 0.035, 0.02), 0xffffff, ex + 0.02, hy + (chibi ? 0.03 : 0.015), fz + 0.011, g);
+      if (chibi) add(box(0.1, 0.05, 0.02), 0xf4a3a0, s * hs * 0.34, hy - 0.14, fz, g);
+    }
+    add(box(0.06, 0.015, 0.02), 0x8a4a3a, 0, hy - (chibi ? 0.17 : 0.11), fz, g);
+    // ผม
+    const top = hy + hh / 2;
+    add(box(hs + 0.06, hh * 0.3, hs + 0.06), HAIR, 0, top - hh * 0.1, -0.01, g);
+    add(box(hs + 0.04, hh * 0.2, 0.06), HAIR, 0, top - hh * 0.28, hs / 2 + 0.03, g);
+    add(box(hs + 0.06, hh * 0.9, 0.08), HAIR, 0, hy - 0.02, -hs / 2 - 0.03, g);
+    for (const s of [-1, 1]) add(box(0.05, hh * 0.85, hs * 0.7), HAIR, s * (hs / 2 + 0.03), hy - 0.03, -0.02, g);
+    const by2 = top + (chibi ? 0.1 : 0.08);
+    add(ball(chibi ? 0.16 : 0.1), HAIR, 0, by2, -0.04, g);
+    add(box(chibi ? 0.36 : 0.26, 0.03, 0.03), GOLD, 0, by2, -0.04, g).rotation.z = 0.2;
+    add(box(0.24, 0.05, 0.22), MINT, 0, top + 0.01, -0.05, g);
+    const hair = new THREE.Group();            // ผมหางยาว แกว่งตามการวิ่ง
+    hair.position.set(0, hy + hh * 0.15, -hs / 2 - 0.07);
+    g.add(hair);
+    const hl = chibi ? 0.55 : 1.0;
+    add(box(chibi ? 0.26 : 0.2, hl, 0.08), HAIR, 0, -hl / 2, 0, hair);
+    add(box(chibi ? 0.28 : 0.22, 0.06, 0.1), MINT, 0, -0.12, 0, hair);
+    // ถุงข้างเอว
+    add(box(0.12, 0.16, 0.2), 0x8a5a36, cw / 2 + 0.04, hip + 0.04, 0.02, g);
+    add(box(0.14, 0.05, 0.22), GOLD, cw / 2 + 0.04, hip + 0.14, 0.02, g);
+    // แขนขา 2 ท่อน (มีข้อพับ)
+    const limb = (x, y, c1, c2, w1, w2, l1, l2, foot) => {
+      const p = new THREE.Group(), low = new THREE.Group();
+      p.position.set(x, y, 0);
+      add(box(w1, l1, w1), c1, 0, -l1 / 2, 0, p);
+      low.position.y = -l1;
+      add(box(w2, l2, w2), c2, 0, -l2 / 2, 0, low);
+      if (foot) add(box(w2 + 0.02, 0.09, w2 + 0.14), BOOT, 0, -l2 + 0.04, 0.05, low);
+      else { add(box(w2 + 0.02, 0.04, w2 + 0.02), TEAL, 0, -l2 + 0.02, 0, low); add(box(0.11, 0.11, 0.11), SKIN, 0, -l2 - 0.02, 0, low); }
+      p.add(low); g.add(p); p.userData.low = low;
+      return p;
+    };
+    const lw = chibi ? 0.17 : 0.15, lx = chibi ? 0.11 : 0.14, seg = hip / 2;
+    const legL = limb(-lx, hip, PANT, BOOT, lw, lw + 0.03, seg, seg, true), legR = limb(lx, hip, PANT, BOOT, lw, lw + 0.03, seg, seg, true);
+    const sx = chibi ? 0.34 : 0.39, sy = cy + ch / 2 - 0.05, al = chibi ? 0.2 : 0.4, aw = chibi ? 0.14 : 0.12, sw = chibi ? 0.2 : 0.24;
+    const armL = limb(-sx, sy, W, IN, aw, sw, al, al, false), armR = limb(sx, sy, W, IN, aw, sw, al, al, false);
+    if (!chibi) for (const s of [-1, 1]) add(box(0.22, 0.1, 0.2), TEAL, s * 0.31, sy + 0.03, 0, g); // บ่า
+    Object.assign(g.userData, { chest, hair, legL, legR, armL, armR });
+    return g;
+  };
+  const player = window.makeAvatar((() => { try { return localStorage.getItem("xx-style"); } catch (e) { return null; } })());
+  scene.add(player);
+  const { legL, legR, armL, armR } = player.userData;
+
+  // ---------- การควบคุม ----------
+  const S = { keys: {}, yaw: 0, pitch: -0.15, run: false, lock: true, jump: false, jx: 0, jy: 0, vy: 0, t: 0 };
+  function ui(text, css) {
+    const d = document.createElement("div");
+    d.textContent = text;
+    d.style.cssText = "position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font:bold 15px sans-serif;touch-action:none;" + css;
+    root.appendChild(d);
+    return d;
+  }
+  const stick = ui("", "left:30px;bottom:30px;width:130px;height:130px");
+  const knob = ui("", "left:40px;bottom:40px;width:50px;height:50px;background:#fff9;pointer-events:none");
+  stick.appendChild(knob);
+  const jumpBtn = ui("กระโดด", "right:30px;bottom:40px;width:90px;height:90px");
+  const runBtn = ui("วิ่ง", "right:135px;bottom:30px;width:70px;height:70px");
+  const lockBtn = ui("ชิฟล็อก", "right:40px;bottom:145px;width:70px;height:70px");
+  const cross = ui("+", "left:50%;top:50%;transform:translate(-50%,-50%);border:0;background:none");
+  const paint = () => {
+    runBtn.style.background = S.run ? "#2a9d8f" : "#0006";
+    lockBtn.style.background = S.lock ? "#2a9d8f" : "#0006";
+    cross.style.display = S.lock ? "flex" : "none";
+  };
+  paint();
+  const tap = (el, fn) => el.onpointerdown = (e) => { e.stopPropagation(); fn(); paint(); };
+  tap(jumpBtn, () => S.jump = true);
+  tap(runBtn, () => S.run = !S.run);
+  tap(lockBtn, () => S.lock = !S.lock);
+
+  // ---------- พุ่ง / ย่อ ----------
+  const dashBtn = ui("พุ่ง", "right:220px;bottom:40px;width:70px;height:70px");
+  const crouchBtn = ui("ย่อ", "right:220px;bottom:130px;width:70px;height:70px");
+  tap(dashBtn, () => S.dashReq = true);
+  tap(crouchBtn, () => S.crouchReq = true);
+  Object.assign(S, { dash: 0, slide: 0, cool: 0, drop: 0, roll: 0, crouch: false, dashBtn, crouchBtn });
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
+    if (e.code === "KeyQ") S.dashReq = true;
+    if (e.code === "KeyC") S.crouchReq = true;
+  });
+
+  // ---------- อาวุธ ----------
+  const names = ["กระบี่", "หอก", "พลังวิญญาณ", "มือเปล่า", "ธนู"];
+  const weapons = names.map(() => { const g = new THREE.Group(); g.position.y = -0.38; armR.userData.low.add(g); return g; });
+  add(box(0.07, 0.07, 0.25), 0x6b4a2f, 0, 0, 0, weapons[0]);
+  add(box(0.24, 0.08, 0.06), 0xe0b64a, 0, 0, 0.14, weapons[0]);
+  add(box(0.04, 0.12, 1.1), 0x9fe8ff, 0, 0, 0.72, weapons[0], true);
+  add(box(0.06, 0.06, 2), 0x8a5a36, 0, 0, 0.4, weapons[1]);
+  add(box(0.1, 0.16, 0.4), 0xdfe8ee, 0, 0, 1.55, weapons[1], true);
+  add(ball(0.18), 0x7ff6ff, 0, -0.1, 0.05, weapons[2], true);
+  S.fx = []; S.atk = 0; S.weapon = 0; S.weapons = weapons;
+  const side = (text, right, top) => ui(text, `right:${right}px;top:${top}px;width:66px;height:52px;border-radius:12px`);
+  const weaponBtn = side("อาวุธ", 10, 80), bagBtn = side("กระเป๋า", 10, 140);
+  const slots = names.map((n, i) => side(n, 84 + i * 74, 80));   // เรียงจากขวาไปซ้าย
+  const bag = [0, 1, 2, 3].map((i) => side("ว่าง", 84 + i * 74, 140));
+  const show = (list, on) => list.forEach((b) => b.style.display = on ? "flex" : "none");
+  show(slots, false); show(bag, false);
+  tap(weaponBtn, () => { show(slots, slots[0].style.display === "none"); show(bag, false); });
+  tap(bagBtn, () => { show(slots, false); openInv(); });
+  bag.forEach((b) => tap(b, () => {}));
+  const pick = (i) => {
+    S.weapon = i;
+    S.hold = -1;
+    weapons.forEach((w, j) => w.visible = i === j);
+    slots.forEach((b, j) => b.style.background = i === j ? "#2a9d8f" : "#0006");
+    weaponBtn.textContent = names[i];
+    show(slots, false);
+  };
+  slots.forEach((b, i) => tap(b, () => pick(i)));
+  pick(3);
+
+  // ---------- สมุนไพร สัตว์อสูร มินิเกม ----------
+  const herbs = [], beasts = [], flies = [], got = [0, 0, 0, 0];
+  const place = (o) => o.position.set(rand(-60, 60), 0, rand(-70, 40));
+  for (let i = 0; i < 16; i++) {
+    const h = new THREE.Group();
+    for (const s of [-1, 0, 1]) add(box(0.08, 0.5, 0.04), 0x55d68a, s * 0.12, 0.25, 0, h, true).rotation.z = -s * 0.5;
+    add(ball(0.13), 0xd58cff, 0, 0.58, 0, h, true);
+    place(h); scene.add(h); herbs.push(h);
+  }
+  for (let i = 0; i < 8; i++) {                    // หมูป่าอสูร
+    const b = new THREE.Group();
+    add(box(0.6, 0.55, 1), 0x8b5a4a, 0, 0.6, 0, b);
+    add(box(0.45, 0.42, 0.4), 0x6e4236, 0, 0.72, 0.66, b);
+    for (const x of [-0.2, 0.2]) for (const z of [-0.35, 0.35]) add(box(0.14, 0.36, 0.14), 0x3d2a24, x, 0.18, z, b);
+    for (const x of [-0.12, 0.12]) add(box(0.06, 0.06, 0.04), 0xff5a4a, x, 0.8, 0.87, b, true);
+    place(b); scene.add(b);
+    b.userData = { hp: 3, dir: rand(0, 6), flash: 0 };
+    beasts.push(b);
+  }
+  const knife = add(box(0.04, 0.08, 0.4), 0xdfe8ee, 0, -0.4, 0.2, armR.userData.low, true);
+  knife.visible = false;
+  const bagText = () => {
+    ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"].forEach((n, i) => { bag[i].style.fontSize = "12px"; bag[i].textContent = n + "\n" + got[i]; bag[i].style.whiteSpace = "pre"; bag[i].style.textAlign = "center"; });
+  };
+  bagText();
+  const useBtn = ui("", "left:50%;top:58%;transform:translateX(-50%);width:120px;height:48px;border-radius:24px");
+  useBtn.style.display = "none";
+  let near = null, game = null;
+
+  function openGame(target, meat) {
+    S.busy = true; knife.visible = meat; useBtn.style.display = "none";
+    const panel = ui("", "left:50%;top:50%;transform:translate(-50%,-50%);width:290px;height:230px;border-radius:16px;background:#123b36ee");
+    panel.onpointerdown = (e) => e.stopPropagation();
+    const part = (css, text = "", parent = panel) => { const d = ui(text, css); parent.appendChild(d); return d; };
+    const title = part("top:8px;left:0;width:100%;border:0;background:none");
+    tap(part("right:8px;bottom:8px;width:60px;height:30px;border-radius:8px", "เลิก"), () => close(false, 0));
+    game = { panel, target, meat, t: 0 };
+    if (!meat) {                                   // เก็บสมุนไพร: กดให้ตรงช่องเขียว
+      let hit = 0, miss = 0;
+      const bar = part("left:20px;top:80px;width:250px;height:30px;border-radius:8px");
+      part("left:100px;top:0;width:50px;height:26px;border:0;border-radius:4px;background:#4ade80", "", bar);
+      const mark = part("top:-6px;width:6px;height:38px;border:0;border-radius:3px;background:#fff", "", bar);
+      const say = () => title.textContent = `ดึงให้ตรงช่องเขียว ${hit}/2 (พลาด ${miss}/3)`;
+      say();
+      let x = 0;
+      game.run = () => { x = (Math.sin(game.t * 3.5) + 1) * 122; mark.style.left = x + "px"; };
+      tap(part("left:95px;top:135px;width:100px;height:50px;border-radius:12px", "ดึง!"), () => {
+        if (x > 95 && x < 150) hit++; else miss++;
+        say();
+        if (hit === 2) close(true, 1); else if (miss === 3) close(false, 0);
+      });
+    } else {                                       // แล่เนื้อ: ลากตามเส้น 3 รอย
+      let cut = 0, miss = 0, on = false;
+      const pad = part("left:15px;top:45px;width:260px;height:135px;border-radius:40px;background:#c45a5a;touch-action:none");
+      const line = part("left:30px;width:200px;height:0;border:0;border-top:4px dashed #fff;border-radius:0;pointer-events:none", "", pad);
+      const dot = part("left:18px;width:24px;height:24px;background:#ffd166;pointer-events:none", "", pad);
+      const next = () => {
+        line.style.top = dot.style.top = "";
+        line.style.top = 30 + cut * 35 + "px"; dot.style.top = 20 + cut * 35 + "px"; dot.style.left = "18px";
+        title.textContent = `ลากจากจุดเหลืองไปทางขวา ${cut + 1}/3`;
+      };
+      next();
+      const at = (e) => { const r = pad.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top - (32 + cut * 35)]; };
+      pad.onpointerdown = (e) => {
+        e.stopPropagation(); pad.setPointerCapture(e.pointerId);
+        const [x, y] = at(e);
+        on = x < 60 && Math.abs(y) < 25;
+      };
+      pad.onpointermove = (e) => {
+        if (!on) return;
+        const [x, y] = at(e);
+        if (Math.abs(y) > 25) { on = false; miss++; dot.style.left = "18px"; return; }
+        dot.style.left = Math.max(18, x - 12) + "px";
+        if (x > 225) { on = false; cut++; if (cut === 3) close(true, 3 - Math.min(2, miss)); else next(); }
+      };
+      pad.onpointerup = () => { on = false; dot.style.left = "18px"; };
+      game.run = () => {};
+    }
+  }
+  function close(win, amount) {
+    const g = game;
+    if (!g) return;
+    game = null; S.busy = false; knife.visible = false; g.panel.remove();
+    if (!win) return;
+    const ore = g.target.userData.ore;
+    got[g.meat ? 1 : ore ? 2 : 0] += amount; bagText();
+    gain(g.meat ? 15 : ore ? 0 : 10);
+    for (let i = 0; i < amount; i++) {             // ของลอยเข้าถุง
+      const m = add(g.meat ? box(0.3, 0.2, 0.22) : ball(0.15), g.meat ? 0xe06666 : 0xd58cff, g.target.position.x, 0.5, g.target.position.z, scene, true);
+      flies.push({ m, t: -i * 0.15 });
+    }
+    g.target.visible = false;
+    g.target.userData.wait = g.meat ? 15 : 20;
+  }
+  const use = () => {
+    if (!near || S.busy) return;
+    if (near.userData.drop) { got[near.userData.kind]++; bagText(); scene.remove(near); const j = drops.indexOf(near); if (j >= 0) drops.splice(j, 1); near = null; return; }
+    openGame(near, beasts.includes(near));
+  };
+  tap(useBtn, use);
+  window.addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat) use(); });
+
+  const nums = [];
+  function num(o, text, color) {                  // ตัวเลขดาเมจลอย
+    const d = document.createElement("div"); d.textContent = text;
+    d.style.cssText = "position:absolute;pointer-events:none;font:bold 20px sans-serif;text-shadow:0 0 3px #000;color:" + color;
+    root.appendChild(d); nums.push({ d, o, t: 0, ox: rand(-20, 20) });
+  }
+  S.onHit = (w) => {
+    const a = player.rotation.y, range = [2.4, 3.2, 14, 1.8, 18][w];
+    if (w !== 2 && w !== 4 && player.position.y > 3) return;
+    for (const b of beasts) {
+      const dx = b.position.x - player.position.x, dz = b.position.z - player.position.z, d = Math.hypot(dx, dz);
+      if (b.userData.hp <= 0 || d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
+      const dm = w === 3 ? 1 : 2, u = b.userData, ar = u.armor ?? 2, ab = Math.min(ar, dm), tr = dm - ab;
+      u.armor = ar - ab; u.hp -= tr;                // เกราะรับก่อน ส่วนที่เกินเป็นความเสียหายจริง
+      if (ab) num(b, "🛡" + ab * 10, "#7dd3fc");
+      if (tr) num(b, "-" + tr * 10, "#fca5a5");
+      b.userData.flash = 0.25;
+      b.userData.angry = b.userData.hp > 0;
+      if (b.userData.hp <= 0) gain(10);
+      if (b.userData.hp <= 0) { b.rotation.z = Math.PI / 2; b.position.y = 0.3; }
+    }
+  };
+  // ---------- หลอดสถานะ ขั้นฝึกตน แร่วิญญาณ ----------
+  Object.assign(S, { hp: 100, qi: 100, sta: 100, xp: 0, lv: 1, jumps: 0, light: false, med: false });
+  for (let i = 0; i < 10; i++) {
+    const o = new THREE.Group();
+    for (const s of [-1, 0, 1]) add(box(0.18, 0.7 - Math.abs(s) * 0.25, 0.18), 0x55e0ff, s * 0.2, 0.3, 0, o, true).rotation.z = -s * 0.4;
+    o.userData.ore = true;
+    place(o); scene.add(o); herbs.push(o);
+  }
+  const hud = ui("", "left:10px;top:60px;width:210px;border-radius:12px;display:block;padding:8px;box-sizing:border-box;font-size:12px");
+  const stages = ["ฝึกลมปราณ", "สร้างรากฐาน", "แก่นทองคำ", "วิญญาณแรกกำเนิด"];
+  const bar = (n, v, max, c) => `<div style="margin-top:4px">${n} ${Math.floor(v)}/${max}<div style="height:6px;background:#0008"><div style="height:6px;width:${Math.max(0, v / max * 100)}%;background:${c}"></div></div></div>`;
+  function gain(n) {
+    S.xp += n;
+  }
+  const medBtn = ui("สมาธิ", "left:10px;top:232px;width:66px;height:52px;border-radius:12px");
+  tap(medBtn, () => S.med = !S.med);
+  window.addEventListener("keydown", (e) => { if (e.code === "KeyX" && !e.repeat) S.med = !S.med; });
+  let shown = "";
+  S.live = (dt, moving) => {
+    S.extra(dt, moving);
+    const y = player.position.y;
+    if (moving || y > 0 || S.busy || S.atk > 0) S.med = false;
+    const running = S.run && moving && y === 0;
+    S.sta += (S.med ? 20 : running ? -8 : 4) * dt;
+    S.qi += (S.med ? 15 : S.light ? -3 : 1) * dt;
+    if (S.med) S.hp += 5 * dt;
+    if (S.med && ROOTS[S.root] && S.xp < need()) S.xp += 0.25 * ROOTS[S.root][1] * TAL[S.tal][1] * (0.5 + S.qi / maxV()) * dt;   // ตบะขึ้นเองช้าๆ
+    if (running && S.sta <= 0) { S.run = false; paint(); }
+    for (const b of beasts) {                      // หมูป่าสวนกลับ
+      const u = b.userData, dx = player.position.x - b.position.x, dz = player.position.z - b.position.z, d = Math.hypot(dx, dz);
+      u.cd = Math.max(0, (u.cd || 0) - dt);
+      if (u.hp <= 0 || !u.angry || d > 15) continue;
+      u.dir = Math.atan2(dx, dz);
+      if (d > 1) { b.position.x += dx / d * 1.8 * dt; b.position.z += dz / d * 1.8 * dt; }
+      else if (y < 1.5 && u.cd === 0) { S.hp -= 8; u.cd = 1.2; S.med = false; }
+    }
+    if (S.hp <= 0) {                               // หมดแรง: กลับจุดเริ่ม
+      S.hp = S.qi = S.sta = 100; player.position.set(0, 0, 0);
+      beasts.forEach((b) => b.userData.angry = false);
+    }
+    for (const k of ["hp", "qi", "sta"]) S[k] = Math.max(0, Math.min(maxV(), S[k]));
+    medBtn.style.background = S.med ? "#2a9d8f" : "#0006";
+    const html = `<b>🧘 ศิษย์เซียน</b><br>ขั้นใหญ่ ${S.big} ${subs[S.sub]}`
+      + bar("เลือด", S.hp, maxV(), "#ef4444") + bar("พลังวิญญาณ", S.qi, maxV(), "#38bdf8")
+      + bar("พลังกาย", S.sta, maxV(), "#facc15") + bar("ตบะ", S.xp, need(), "#a78bfa");
+    if (html !== shown) hud.innerHTML = shown = html;
+  };
+
+  // ---------- บ่มเพาะ เมนู ของในมือ ธนู เสียง ----------
+  Object.assign(S, { big: 1, sub: 0, hold: -1, failing: false, mute: false });
+  const subs = ["ต่ำ", "กลาง", "สูง", "สูงสุด"];
+  const need = () => 30 * S.big + 15 * S.sub * S.big;
+  const maxV = () => 100 + (S.big - 1) * 40 + S.sub * 10;
+  const cost = () => 30 + (S.big - 1) * 35 + S.sub * 8;
+  const rate = (n) => Math.min(100, 80 - (S.big - 1) * 8 + n * 15);
+  const ROOTS = [["รากวิญญาณสวรรค์ (ธาตุเดียว)", 2.2, 3], ["รากคู่ (สองธาตุ)", 1.5, 10], ["รากสามธาตุ", 1.1, 22], ["รากห้าธาตุ (ผสม)", 0.7, 35], ["ไร้รากวิญญาณ", 0.3, 30]];
+  const TAL = [["ธรรมดา", 1, 50], ["ดี", 1.3, 30], ["อัจฉริยะ", 1.8, 15], ["สวรรค์ประทาน", 2.5, 5]];
+  const OTHER = ["วิถีกระบี่", "วิถีปรุงยา", "วิถีค่ายกล", "วิถีพระพุทธ"];
+  const wpick = (L) => { let r = Math.random() * 100; for (let i = 0; i < L.length; i++) if ((r -= L[i][2]) < 0) return i; return L.length - 1; };
+  function rollFate() {                           // สุ่มครั้งเดียวตอนเข้าโลก
+    S.root = wpick(ROOTS); S.tal = wpick(TAL);
+    const none = S.root === 4;
+    S.path = none ? OTHER[Math.floor(Math.random() * 4)] : "วิถีเซียน";
+    menu("🌟 ชะตาฟ้ากำหนด\nพรสวรรค์: " + TAL[S.tal][0] + "\nรากวิญญาณ: " + ROOTS[S.root][0] + "\nสายฝึกตน: " + S.path + (none ? "\n(ไร้ราก จึงสุ่มสายอื่นให้)" : ""), []);
+  }
+  const KEY = "xx-save";                          // บันทึกระดับพลังในเครื่อง
+  try { const d = JSON.parse(localStorage.getItem(KEY) || "null");
+    if (d) { S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
+  setTimeout(() => { if (S.path === undefined) rollFate(); }, 400);
+  setInterval(() => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got })); } catch (e) {} }, 2000);
+
+  let ac = null;
+  root.addEventListener("pointerdown", () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); }, true);
+  function tone(f, to, dur, type = "sine", vol = 0.12) {
+    if (!ac || S.mute) return;
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.type = type;
+    o.frequency.setValueAtTime(f, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(ac.destination);
+    o.start(t); o.stop(t + dur);
+  }
+
+  let modal = null;
+  function menu(title, items, locked) {
+    modal?.remove();
+    modal = ui("", "left:50%;top:50%;transform:translate(-50%,-50%);width:300px;max-height:80%;overflow:auto;flex-direction:column;justify-content:flex-start;gap:6px;border-radius:16px;background:#123b36f2;padding:12px;box-sizing:border-box;font-size:13px;touch-action:pan-y");
+    modal.onpointerdown = (e) => e.stopPropagation();
+    const row = (text, fn) => {
+      const d = ui(text, "position:static;flex:none;width:100%;box-sizing:border-box;padding:8px;border-radius:10px;white-space:pre-line");
+      modal.appendChild(d);
+      if (fn) d.onclick = () => { tone(600, 900, 0.08); fn(); }; else d.style.border = "0";
+    };
+    row(title);
+    items.forEach(([t, f]) => row(t, f));
+    if (!locked) row("ปิด", () => { modal.remove(); modal = null; });
+  }
+
+  function tribulation(done) {                    // ทัณฑ์สวรรค์ 3 สาย
+    let n = 0; const dmg = 12 + S.big * 6;
+    const hit = () => {
+      n++; S.hp -= dmg * (0.7 + Math.random() * 0.6); tone(80, 40, 0.5, "sawtooth", 0.2);
+      scene.background.set(0xffffff); setTimeout(() => scene.background.set(0xa9d6cf), 120);
+      if (S.hp <= 0) { S.hp = 1; return setTimeout(drop, 700); }
+      if (n < 3) setTimeout(hit, 1400); else setTimeout(done, 800);
+    };
+    menu("⚡ ทัณฑ์สวรรค์ ฟ้าผ่า 3 สาย!\nเลือดต้องไม่หมด", [], true);
+    setTimeout(hit, 1200);
+  }
+  function succeed() {
+    if (S.sub < 3) S.sub++; else { S.big++; S.sub = 0; }
+    S.xp = 0; S.failing = false; S.hp = S.qi = S.sta = maxV();
+    [523, 659, 784].forEach((f, i) => setTimeout(() => tone(f, f * 1.5, 0.5, "triangle"), i * 150));
+    cultivate(0, "ทะลวงสำเร็จ!");
+  }
+  function drop() {
+    if (S.sub > 0) S.sub--; else if (S.big > 1) { S.big--; S.sub = 3; }
+    S.xp = 0; S.failing = false;
+    cultivate(0, "ทะลวงล้มเหลว ตบะลดลง 1 ระดับ");
+  }
+  function failed(pills) {
+    S.failing = true;
+    tone(300, 60, 0.6, "sawtooth");
+    if (got[3] < 1) return drop();
+    menu("การทะลวงกำลังล้มเหลว!", [
+      [`กินยาฝืนทะลวง (มี ${got[3]}) โอกาส ${rate(pills + 1)}%`, () => {
+        got[3]--; bagText();
+        if (Math.random() * 100 < rate(pills + 1)) succeed(); else failed(pills + 1);
+      }],
+      ["ยอมแพ้", drop],
+    ], true);
+  }
+  function cultivate(pills = 0, note = "") {
+    const major = S.sub === 3, top = S.big === 9 && major;
+    const use = (kind) => () => {
+      if (!S.med) return cultivate(pills, "ต้องนั่งสมาธิก่อน");
+      if (got[2] < 1) return cultivate(pills, "ไม่มีหินวิญญาณ");
+      got[2]--; bagText();
+      if (kind === "xp") S.xp += 25; else S.qi = Math.min(maxV(), S.qi + 50);
+      tone(400, 1200, 0.4);
+      cultivate(pills, "ดูดซับหินวิญญาณแล้ว");
+    };
+    const items = [
+      [`หิน → ตบะ +25 (มี ${got[2]})`, use("xp")],
+      ["หิน → พลังวิญญาณ +50", use("qi")],
+      [`ปรุงยา 1 เม็ด (สมุนไพร 3) มียา ${got[3]}`, () => {
+        if (!S.fire) return cultivate(pills, "ต้องมีวิชาควบคุมไฟก่อนจึงปรุงยาได้");
+        if (got[0] < 3) return cultivate(pills, "สมุนไพรไม่พอ");
+        got[0] -= 3; got[3]++; bagText(); cultivate(pills, "ปรุงยาสำเร็จ");
+      }],
+      [S.fire ? "✓ มีวิชาควบคุมไฟแล้ว" : "เรียนวิชาควบคุมไฟ (หินวิญญาณ 3)", () => {
+        if (S.fire) return cultivate(pills);
+        if (got[2] < 3) return cultivate(pills, "หินวิญญาณไม่พอ");
+        got[2] -= 3; S.fire = true; bagText(); cultivate(pills, "ได้วิชาควบคุมไฟ ปรุงยาได้แล้ว");
+      }],
+    ];
+    if (major && !top) items.push([`ใส่ยาเพิ่มอัตรา: ${pills} เม็ด → ${rate(pills)}%`, () => cultivate(pills < got[3] ? pills + 1 : 0)]);
+    if (!top) items.push([`ทะลวงขั้น${major ? "ใหญ่" : "ย่อย"} (ตบะ ${need()}, พลัง ${cost()})`, () => {
+      if (S.xp < need() || S.qi < cost()) return cultivate(pills, "ตบะหรือพลังวิญญาณไม่พอ");
+      S.qi -= cost();
+      if (!major) return succeed();
+      got[3] -= pills; bagText();
+      const ok = Math.random() * 100 < rate(pills);
+      tribulation(() => { if (ok) succeed(); else failed(pills); });
+    }]);
+    menu(`ขั้นใหญ่ ${S.big} ${subs[S.sub]}\n${note}`, items);
+  }
+  const btn = (text, left, fn) => tap(ui(text, `left:${left}px;top:232px;width:66px;height:52px;border-radius:12px`), fn);
+  btn("บ่มเพาะ", 82, () => { if (!S.failing) cultivate(); });
+  const help = () => menu("วิธีเล่น\nจอยซ้ายเดิน ลากจอหมุนกล้อง\nกระโดด 3 ครั้ง = วิชาตัวเบา\nวิ่งแล้วกดย่อ = สไลด์\nเข้าใกล้สมุนไพร แร่ หรือซากหมู แล้วกดปุ่มกลางจอ\nกระเป๋า: แตะของเพื่อถือ แตะซ้ำเพื่อเก็บ\nสมาธิแล้วเปิดบ่มเพาะเพื่อใช้หินวิญญาณ", [
+    [S.mute ? "เปิดเสียง" : "ปิดเสียง", () => { S.mute = !S.mute; help(); }],
+  ]);
+  btn("ช่วยเหลือ", 154, () => { if (!S.failing) help(); });
+
+  // ธนู
+  for (let t = -3; t <= 3; t++) {                  // คันธนูโค้ง หน้าโค้งชี้ไปทางเป้า
+    const th = t * 0.28;
+    add(box(0.06, 0.06, 0.26), 0x8a5a36, 0, 0.45 * (1 - Math.cos(th)), Math.sin(th) * 0.8, weapons[4]).rotation.x = -Math.atan2(0.45 * Math.sin(th), 0.8 * Math.cos(th));
+  }
+  add(box(0.015, 0.015, 1.2), 0xffffff, 0, 0.15, 0, weapons[4], true);
+
+  // ของจากถุงที่ถือในมือ: สมุนไพร เนื้อ หิน ยา
+  const held = [[box(0.08, 0.3, 0.08), 0x55d68a], [box(0.3, 0.2, 0.22), 0xe06666], [ball(0.16), 0x55e0ff], [ball(0.11), 0xffd166]]
+    .map(([g, c]) => add(g, c, 0, -0.45, 0.08, armR.userData.low, true));
+  bag.forEach((b, i) => tap(b, () => {
+    if (got[i] < 1) return;
+    S.hold = S.hold === i ? -1 : i;
+    S.draw = 0.6; tone(500, 300, 0.15, "triangle");
+  }));
+
+  tap(hud, () => menu("สถานะละเอียด\nขั้นใหญ่ " + S.big + " " + subs[S.sub] + "\nเลือด " + Math.floor(S.hp) + "/" + maxV() + "  พลังวิญญาณ " + Math.floor(S.qi) + "/" + maxV() + "\nพลังกาย " + Math.floor(S.sta) + "/" + maxV() + "  ตบะ " + Math.floor(S.xp) + "/" + need() + "\nสาย: " + (S.path || "-") + "  ราก: " + (ROOTS[S.root] ? ROOTS[S.root][0] : "-") + "  พรสวรรค์: " + (TAL[S.tal] ? TAL[S.tal][0] : "-") + "\nวิชาควบคุมไฟ: " + (S.fire ? "มี" : "ยังไม่มี") + "\nกระบี่วิญญาณ: " + (S.big >= 4 ? "ใช้บินได้" : "ต้องขั้นใหญ่ 4"), []));
+  const dropBtn = ui("ทิ้ง", "right:10px;top:200px;width:66px;height:52px;border-radius:12px");
+  const drops = [];
+  tap(dropBtn, () => {                            // ทิ้งของลงพื้น
+    if (S.hold < 0 || got[S.hold] < 1) return;
+    const i = S.hold, a = player.rotation.y; got[i]--; bagText(); tone(200, 100, 0.15);
+    const m = add(i === 1 ? box(0.3, 0.2, 0.22) : ball(0.16), [0x55d68a, 0xe06666, 0x55e0ff, 0xffd166][i], player.position.x + Math.sin(a) * 1.2, 0.25, player.position.z + Math.cos(a) * 1.2, scene, true);
+    m.userData = { drop: true, kind: i, life: 240 + Math.random() * 60 }; drops.push(m);
+  });
+  const aimBtn = ui("เล็ง", "right:30px;bottom:230px;width:70px;height:70px");
+  tap(aimBtn, () => S.aim = !S.aim);
+  const birds = [], rabbits = [];
+  for (let i = 0; i < 14; i++) birds.push(add(box(0.6, 0.05, 0.25), 0x333344, 0, 14, 0));
+  for (let i = 0; i < 14; i++) { const r = add(ball(0.22), 0xf5f5f0, rand(-40, 40), 0.2, rand(-50, 20)); r.userData = { dir: rand(0, 6) }; rabbits.push(r); }
+  const sword = add(box(0.18, 0.05, 1.5), 0x9fe8ff, 0, -0.05, 0, player, true); sword.visible = false;
+  tap(ui("กระบี่บิน", "left:10px;top:325px;width:66px;height:52px;border-radius:12px"), () => {
+    if (S.big >= 4) S.fly = !S.fly; else menu("กระบี่วิญญาณ\nใช้บินได้ตั้งแต่ขั้นใหญ่ 4", []);
+  });
+  const mb = [...root.children].filter((e) => ["สมาธิ", "บ่มเพาะ", "ช่วยเหลือ", "กระบี่บิน"].includes(e.textContent));
+  mb.forEach((e, i) => { e.style.left = (82 + i * 72) + "px"; e.style.top = "232px"; e.style.display = "none"; });
+  tap(ui("เมนู", "left:10px;top:232px;width:66px;height:52px;border-radius:12px"), () => mb.forEach((e) => e.style.display = e.style.display === "none" ? "flex" : "none"));
+  // ---------- กระเป๋าแบบช่อง ลากสลับได้ + ช่องหลัก ----------
+  const inv = [0, 1, 2, 3].concat(Array(16).fill(-1)), hot = [-1, -1, -1, -1], KN = ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"];
+  let selK = -1;
+  const cellCss = "width:54px;height:54px;border-radius:10px;border:2px solid #fff8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:bold 11px sans-serif;text-align:center;touch-action:none;box-sizing:border-box;";
+  function holdItem(k) { if (k < 0 || got[k] < 1) return; S.hold = S.hold === k ? -1 : k; S.draw = 0.6; tone(500, 300, 0.15, "triangle"); }
+  function openInv() {
+    modal?.remove();
+    modal = ui("", "left:50%;top:50%;transform:translate(-50%,-50%);width:300px;max-height:80%;overflow:auto;flex-direction:column;justify-content:flex-start;gap:6px;border-radius:16px;background:#123b36f2;padding:12px;box-sizing:border-box;font-size:12px;touch-action:pan-y");
+    modal.onpointerdown = (e) => e.stopPropagation();
+    const label = (t) => { const d = ui(t, "position:static;flex:none;border:0;background:none"); modal.appendChild(d); };
+    const grid = (tag, arr) => {
+      const g = document.createElement("div"); g.style.cssText = "display:grid;grid-template-columns:repeat(5,54px);gap:4px;justify-content:center;flex:none";
+      arr.forEach((k, i) => { const c = document.createElement("div"); c.style.cssText = cellCss + "background:" + (k >= 0 && k === selK ? "#2a9d8f" : "#0006"); c.innerHTML = k < 0 ? "" : KN[k] + "<br>" + got[k]; c.dataset.a = tag; c.dataset.i = i; g.appendChild(c); });
+      modal.appendChild(g);
+    };
+    label("กระเป๋า (ลากของเพื่อสลับช่อง)"); grid("inv", inv); label("ช่องหลัก"); grid("hot", hot);
+    const row = (t, fn) => { const d = ui(t, "position:static;flex:none;width:100%;box-sizing:border-box;padding:8px;border-radius:10px"); d.onclick = fn; modal.appendChild(d); };
+    row("ถือ/เก็บของที่เลือก", () => { holdItem(selK); openInv(); });
+    row("ทิ้ง 1 ชิ้น", () => { if (selK >= 0 && got[selK] > 0) { S.hold = selK; dropBtn.onpointerdown({ stopPropagation() {} }); S.hold = -1; } openInv(); });
+    row("ปิด", () => { modal.remove(); modal = null; });
+    let from = null;
+    modal.addEventListener("pointerdown", (e) => { const c = e.target.closest("[data-a]"); from = c ? { c, x: e.clientX, y: e.clientY } : null; });
+    modal.addEventListener("pointerup", (e) => {
+      if (!from) return;
+      const f = from; from = null;
+      const t = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-a]");
+      const A = (c) => c.dataset.a === "inv" ? inv : hot, ix = (c) => +c.dataset.i;
+      if (t && t !== f.c && Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) { const a = A(f.c), b = A(t), x = ix(f.c), y = ix(t); [a[x], b[y]] = [b[y], a[x]]; }
+      else selK = A(f.c)[ix(f.c)];
+      openInv();
+    });
+  }
+  const hotEls = hot.map((k, i) => { const d = ui("", `left:calc(50% + ${(i - 2) * 58 + 2}px);bottom:20px;width:54px;height:54px;border-radius:10px;font-size:11px;text-align:center;white-space:pre-line`); d.onpointerdown = (e) => { e.stopPropagation(); holdItem(hot[i]); }; return d; });
+  let oldHp = 100, oldVy = 0, oldDash = 0, oldSum = 0, stepAt = 0;
+  S.extra = (dt, moving) => {
+    if (S.vy > oldVy + 3) tone(250, 600, 0.18);
+    if (S.dash > oldDash) tone(900, 120, 0.22, "sawtooth", 0.08);
+    if (S.hp < oldHp - 1) tone(180, 70, 0.25, "square");
+    const sum = got[0] + got[1] + got[2];
+    if (sum > oldSum) tone(700, 1400, 0.25, "triangle");
+    if (moving && player.position.y === 0 && (stepAt -= dt) <= 0) { tone(110, 60, 0.07, "triangle", 0.08); stepAt = S.run ? 0.24 : 0.39; }
+    oldHp = S.hp; oldVy = S.vy; oldDash = S.dash; oldSum = sum;
+    if (S.hold >= 0 && got[S.hold] < 1) S.hold = -1;
+    held.forEach((m, i) => m.visible = S.hold === i && !S.busy);
+    sword.visible = !!S.fly;
+    hotEls.forEach((d, i) => { const k = hot[i], t = k < 0 ? "" : KN[k] + "\n" + got[k]; if (d.textContent !== t) d.textContent = t; d.style.background = k >= 0 && S.hold === k ? "#2a9d8f" : "#0006"; });
+    dropBtn.style.display = "none";
+    aimBtn.style.display = S.weapon === 4 ? "flex" : "none"; aimBtn.style.background = S.aim ? "#2a9d8f" : "#0006";
+  };
+
+  S.tick = (dt) => {
+    if (game) { game.t += dt; game.run(); }
+    for (let i = nums.length - 1; i >= 0; i--) {
+      const n = nums[i]; n.t += dt;
+      const v = n.o.position.clone(); v.y += 1.8; v.project(camera);
+      n.d.style.left = ((v.x + 1) / 2 * innerWidth + n.ox) + "px"; n.d.style.top = ((1 - v.y) / 2 * innerHeight - n.t * 40) + "px";
+      n.d.style.opacity = Math.max(0, 1 - n.t);
+      if (n.t > 1) { n.d.remove(); nums.splice(i, 1); }
+    }
+    birds.forEach((b, i) => { const a = S.t * 0.3 + i; b.position.set(Math.cos(a + i) * (20 + i * 6), 12 + i % 4, Math.sin(a + i) * (20 + i * 6)); b.rotation.y = -a; b.rotation.z = Math.sin(S.t * 8 + i) * 0.4; });
+    rabbits.forEach((r, i) => { const u = r.userData; u.dir += rand(-2, 2) * dt; r.position.x += Math.sin(u.dir) * 0.8 * dt; r.position.z += Math.cos(u.dir) * 0.8 * dt; r.position.y = 0.2 + Math.abs(Math.sin(S.t * 6 + i)) * 0.3; });
+    near = null;
+    let best = 2;
+    for (const o of [...herbs, ...beasts]) {
+      const u = o.userData, beast = beasts.includes(o);
+      if (!o.visible) {
+        u.wait -= dt;
+        if (u.wait <= 0) { o.visible = true; place(o); o.rotation.z = 0; if (beast) { u.hp = 3; u.dead = 0; u.armor = 2; } }
+        continue;
+      }
+      if (beast && u.hp > 0) {                     // เดินเล่น และกระตุกเมื่อโดนตี
+        u.dir += rand(-1.5, 1.5) * dt;
+        if (Math.hypot(o.position.x, o.position.z + 12) > 60) u.dir = Math.atan2(-o.position.x, -12 - o.position.z);
+        o.position.x += Math.sin(u.dir) * dt;
+        o.position.z += Math.cos(u.dir) * dt;
+        o.rotation.y = u.dir;
+        u.flash = Math.max(0, u.flash - dt);
+        o.position.y = u.flash * 1.5;
+        continue;
+      }
+      if (beast) { u.dead = (u.dead || 0) + dt; if (u.dead > 240) { o.visible = false; u.wait = 15; u.dead = 0; continue; } }
+      if (!beast) o.rotation.z = Math.sin(S.t * 2 + o.position.x) * 0.08;
+      const d = Math.hypot(o.position.x - player.position.x, o.position.z - player.position.z);
+      if (d < best && player.position.y < 1) { best = d; near = o; }
+    }
+    for (let i = drops.length - 1; i >= 0; i--) {   // ของดรอปค่อยๆ จางหาย
+      const o = drops[i], u = o.userData; u.life -= dt;
+      if (u.life < 40) { o.material.transparent = true; o.material.opacity = Math.max(0, u.life / 40); }
+      if (u.life <= 0) { scene.remove(o); drops.splice(i, 1); continue; }
+      const d = Math.hypot(o.position.x - player.position.x, o.position.z - player.position.z);
+      if (d < Math.min(best, 1.6) && player.position.y < 1) { best = d; near = o; }
+    }
+    useBtn.style.display = near && !S.busy ? "flex" : "none";
+    if (near) useBtn.textContent = near.userData.drop ? "เก็บ" : beasts.includes(near) ? "แล่เนื้อ" : near.userData.ore ? "ขุดแร่" : "เก็บสมุนไพร";
+    for (let i = flies.length - 1; i >= 0; i--) {
+      const f = flies[i];
+      f.t += dt;
+      if (f.t <= 0) continue;
+      f.m.position.lerp(new THREE.Vector3(player.position.x, player.position.y + 0.9, player.position.z), Math.min(1, f.t * 0.25));
+      f.m.position.y += Math.max(0, 0.5 - f.t) * 4 * dt;
+      f.m.scale.setScalar(Math.max(0.1, 1 - f.t));
+      if (f.t > 0.8) { scene.remove(f.m); flies.splice(i, 1); }
+    }
+  };
+  function attack() {
+    if (S.atk > 0 || S.busy) return;
+    if (S.weapon === 2) { if (S.qi < 12) return; S.qi -= 12; }
+    S.med = false;
+    S.atk = 0.45;
+    S.hold = -1;
+    S.combo = (S.combo || 0) + 1;
+    tone([900, 500, 300, 200, 700][S.weapon], 90, 0.2, "sawtooth", 0.1);
+    S.onHit(S.weapon);
+    const a = player.rotation.y, fx = Math.sin(a), fz = Math.cos(a), i = S.weapon;
+    const geo = i === 0 ? new THREE.RingGeometry(0.9, 1.5, 20, 1, Math.PI * 1.1, Math.PI * 0.8)
+      : i === 1 ? box(0.14, 0.14, 1.8) : i === 4 ? box(0.06, 0.06, 1) : ball(i === 3 ? 0.18 : 0.3);
+    const m = add(geo, i === 1 ? 0xffffff : 0x7ff6ff, player.position.x + fx, player.position.y + 1.2, player.position.z + fz, scene, true);
+    m.material.transparent = true;
+    m.material.side = THREE.DoubleSide;
+    if (i === 0) { m.rotation.order = "YXZ"; m.rotation.set(-Math.PI / 2, a + Math.PI, 0); }
+    else m.rotation.y = a;
+    const v = [1, 9, 22, 4, 30][i], life = [0.25, 0.25, 1.1, 0.15, 0.7][i];
+    S.fx.push({ m, vx: fx * v, vz: fz * v, life, max: life });
+  }
+  tap(ui("โจมตี", "right:125px;bottom:125px;width:85px;height:85px;border-color:#ffb4a2"), attack);
+  window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
+    if (e.code === "KeyF") attack();
+    const n = ["Digit1", "Digit2", "Digit3", "Digit4", "Digit5"].indexOf(e.code);
+    if (n >= 0) pick(n);
+  });
+
+  let joyId = null, lookId = null, lx = 0, ly = 0;
+  const moveStick = (e) => {
+    const r = stick.getBoundingClientRect();
+    let x = (e.clientX - r.left - r.width / 2) / 50, y = (e.clientY - r.top - r.height / 2) / 50;
+    const l = Math.max(1, Math.hypot(x, y));
+    S.jx = x / l; S.jy = y / l;
+    knob.style.transform = `translate(${S.jx * 40}px,${S.jy * 40}px)`;
+  };
+  stick.onpointerdown = (e) => { e.stopPropagation(); joyId = e.pointerId; moveStick(e); };
+  root.onpointerdown = (e) => { lookId = e.pointerId; lx = e.clientX; ly = e.clientY; };
+  window.onpointermove = (e) => {
+    if (e.pointerId === joyId) moveStick(e);
+    if (e.pointerId === lookId) {                  // ลากจอเพื่อหมุนกล้อง
+      S.yaw -= (e.clientX - lx) * 0.006;
+      S.pitch = Math.max(-0.9, Math.min(0.5, S.pitch - (e.clientY - ly) * 0.004));
+      lx = e.clientX; ly = e.clientY;
+    }
+  };
+  window.onpointerup = window.onpointercancel = (e) => {
+    if (e.pointerId === joyId) { joyId = null; S.jx = S.jy = 0; knob.style.transform = ""; }
+    if (e.pointerId === lookId) lookId = null;
+  };
+  window.onkeydown = (e) => {
+    S.keys[e.code] = true;
+    if (e.repeat) return;
+    if (e.code === "Space") S.jump = true;
+    if (e.code.startsWith("Shift")) S.lock = !S.lock;
+    if (e.code === "KeyR") S.run = !S.run;
+    paint();
+  };
+  window.onkeyup = (e) => S.keys[e.code] = false;
+
+  runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0 };
+}
+
+// ---------- อัปเดตทุกเฟรม ----------
+const G = runtimeScene.__xx, S = G.S, p = G.player.position;
+const dt = Math.min(runtimeScene.getElapsedTime() / 1000, 0.05);
+if (G.w !== window.innerWidth || G.h !== window.innerHeight) {
+  G.w = window.innerWidth; G.h = window.innerHeight;
+  G.renderer.setSize(G.w, G.h);
+  G.camera.aspect = G.w / G.h;
+  G.camera.updateProjectionMatrix();
+}
+const k = (c) => (S.keys[c] ? 1 : 0);
+let ix = S.jx + k("KeyD") - k("KeyA");
+let iz = -S.jy + k("KeyW") - k("KeyS");
+if (S.busy) { ix = iz = 0; S.jump = S.dashReq = S.crouchReq = false; }
+const len = Math.hypot(ix, iz);
+if (len > 1) { ix /= len; iz /= len; }
+const sin = Math.sin(S.yaw), cos = Math.cos(S.yaw);
+const speed = S.run ? 9 : 4;
+const mx = -sin * iz + cos * ix, mz = -cos * iz - sin * ix;
+S.cool = Math.max(0, S.cool - dt);
+S.dash = Math.max(0, S.dash - dt);
+S.slide = Math.max(0, S.slide - dt);
+if (p.y === 0) S.airDashed = false;
+if (S.jump) { S.crouch = false; S.slide = 0; }
+if (S.crouchReq) {                                 // วิ่งอยู่บนพื้น = สไลด์, ไม่งั้น = ย่อ
+  if (p.y === 0 && S.run && len > 0.1 && S.slide === 0) {
+    S.slide = 0.7; S.crouch = false; S.dx = mx / len; S.dz = mz / len;
+  } else S.crouch = !S.crouch;
+}
+if (S.dashReq && S.cool === 0 && (!S.airDashed || S.light) && S.sta >= 15) {   // พุ่ง (กลางอากาศได้ครั้งเดียว)
+  const a = G.player.rotation.y, fx = Math.sin(a), fz = Math.cos(a);
+  S.dx = len > 0.1 ? mx / len : fx; S.dz = len > 0.1 ? mz / len : fz;
+  const fd = S.dx * fx + S.dz * fz, rd = -S.dx * fz + S.dz * fx;
+  S.side = fd > 0.5 ? "F" : fd < -0.5 ? "B" : rd > 0 ? "R" : "L";
+  S.dash = 0.22; S.sta -= 15; S.cool = 0.8; S.slide = 0; S.crouch = false;
+  if (p.y > 0) S.airDashed = true;
+}
+S.dashReq = S.crouchReq = false;
+let vx = mx * speed, vz = mz * speed;
+if (S.light) { const v = S.run ? 10 : 3; vx = mx * v; vz = mz * v; }
+if (S.crouch) { vx *= 0.4; vz *= 0.4; }
+if (S.dash > 0) { vx = S.dx * 22; vz = S.dz * 22; S.vy = 0; }
+else if (S.slide > 0) { const v = 4 + 11 * S.slide / 0.7; vx = S.dx * v; vz = S.dz * v; }
+p.x += vx * dt;
+p.z += vz * dt;
+S.dashBtn.style.opacity = S.cool > 0 ? 0.4 : 1;
+S.crouchBtn.style.background = S.crouch || S.slide > 0 ? "#2a9d8f" : "#0006";
+
+for (const [x, z, r] of G.solids) {                // กันเดินทะลุ
+  const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), min = r + 0.35;
+  if (p.y < 6 && d < min && d > 0) { p.x = x + dx / d * min; p.z = z + dz / d * min; }
+}
+const far = Math.hypot(p.x, p.z);
+if (far > 115) { p.x *= 115 / far; p.z *= 115 / far; }
+
+if (p.y === 0) { S.jumps = 0; S.light = false; }
+if (S.jump) {                                      // กระโดด 2 ครั้ง ครั้งที่ 3 ใช้วิชาตัวเบา
+  if (p.y === 0) { if (S.sta >= 5) { S.vy = 8; S.jumps = 1; S.sta -= 5; } }
+  else if (S.fly && S.big >= 4) S.vy = 7;
+  else if (S.light) { if (S.qi >= 4 && p.y < 30) { S.vy = 7; S.qi -= 4; } }
+  else if (S.jumps === 1) { S.vy = 8; S.jumps = 2; }
+  else if (S.jumps === 2 && S.qi >= 10) { S.light = true; S.vy = 7; S.qi -= 10; }
+}                  // กระโดด
+S.jump = false;
+S.vy -= 22 * dt;
+if (S.fly && S.big >= 4) { S.vy = Math.max(-1, S.vy + 22 * dt * 0.9); S.qi -= 1.5 * dt; if (S.qi <= 1) S.fly = false; }
+if (S.light) {
+  if (S.qi <= 0) S.light = false;
+  else S.vy = Math.max(-1.2, S.vy + 12 * dt);      // ลอยลงช้าๆ
+}
+p.y = Math.max(0, p.y + S.vy * dt);
+if (p.y === 0) S.vy = 0;
+
+const moving = len > 0.1;
+if (S.lock || moving) {
+  const target = S.lock ? S.yaw + Math.PI : Math.atan2(mx, mz);
+  const diff = Math.atan2(Math.sin(target - G.player.rotation.y), Math.cos(target - G.player.rotation.y));
+  G.player.rotation.y += diff * Math.min(1, 14 * dt);
+}
+S.t += dt;
+const swing = moving ? Math.sin(S.t * (S.run ? 14 : 8)) * (S.run ? 0.9 : 0.55) : 0;
+G.legL.rotation.x = swing; G.legR.rotation.x = -swing;
+G.armL.rotation.x = -swing; G.armR.rotation.x = swing;
+const air = p.y > 0.05;
+G.player.userData.chest.rotation.y = swing * 0.18;       // อกบิดตามจังหวะก้าว
+for (const [leg, sign] of [[G.legL, 1], [G.legR, -1]])   // งอเข่า
+  leg.userData.low.rotation.x = air ? 1.1 : Math.max(0, -sign * swing) * 1.4;
+for (const arm of [G.armL, G.armR])                      // งอศอก
+  arm.userData.low.rotation.x = moving ? (S.run ? -1.2 : -0.35) : -0.1;
+G.player.userData.hair.rotation.x = moving ? (S.run ? 0.55 : 0.25) : Math.sin(S.t * 2) * 0.05;
+G.spirits.forEach((s, i) => s.position.y += Math.sin(S.t * 1.5 + i) * 0.004);
+
+// ท่าโจมตีและเอฟเฟกต์
+// ท่า: [ขาL, ขาR, เข่าL, เข่าR, แขนL, แขนR, ศอกL, ศอกR, กางL, กางR, โน้มตัว, บิดอก]
+if (S.last !== S.weapon) { if (S.last !== undefined) S.draw = 0.6; S.last = S.weapon; }
+if (S.wasAir && !air) S.land = 0.18;
+S.wasAir = air;
+S.land = Math.max(0, (S.land || 0) - dt);
+S.draw = Math.max(0, (S.draw || 0) - dt);
+S.phase = (S.phase || 0) + dt * (S.run ? 13 : 8);
+const s = Math.sin(S.phase), c = Math.cos(S.phase), breathe = Math.sin(S.t * 2) * 0.04;
+let T = [0, 0, 0, 0, breathe, -0.25, -0.1, -0.35, -0.08, 0.08, 0, 0];
+if (moving && S.run) T = [s, -s, 0.2 + Math.max(0, -c) * 1.6, 0.2 + Math.max(0, c) * 1.6, -s * 1.1, s * 0.8 - 0.2, -1.5, -1.3, -0.12, 0.12, 0.22, s * 0.25];
+else if (moving) T = [s * 0.55, -s * 0.55, Math.max(0, -c) * 0.9, Math.max(0, c) * 0.9, -s * 0.45, s * 0.3 - 0.2, -0.3, -0.4, -0.08, 0.08, 0.05, s * 0.12];
+if (air) T = S.vy > 0
+  ? [-1, 0.25, 1.6, 0.9, -0.7, -0.9, -0.8, -0.8, -0.9, 0.9, 0.12, 0]
+  : [-0.35, 0.15, 0.4, 0.3, -0.2, -0.4, -0.3, -0.3, -1.4, 1.4, -0.05, 0];
+else if (S.land > 0) T = [-0.6, -0.5, 1.2, 1.1, -0.3, -0.4, -0.5, -0.5, -0.5, 0.5, 0.25, 0];
+let rate = 16, drop = 0, roll = 0;
+if (S.dash > 0) {                                  // ท่าพุ่งหน้า หลัง ข้าง
+  rate = 30;
+  if (S.side === "F") T = [-1, 0.8, 1.2, 0.4, 0.9, 0.9, -0.2, -0.2, -0.5, 0.5, 0.55, 0];
+  else if (S.side === "B") T = [-0.9, -0.3, 0.5, 1.3, -1.4, -1.4, -0.4, -0.4, -0.6, 0.6, -0.4, 0];
+  else {
+    const k2 = S.side === "R" ? 1 : -1;
+    T = [-0.5, 0.2, 1, 0.5, -0.3, -0.5, -0.8, -0.8, -1.1, 1.1, 0.1, -0.3 * k2];
+    roll = 0.45 * k2;
+  }
+} else if (S.slide > 0) {                          // ท่าสไลด์
+  T = [-0.75, -0.4, 0.1, 1.6, 0.9, -0.5, -0.2, -0.6, -1, 0.4, -0.75, 0];
+  drop = 0.4;
+} else if (S.crouch && !air) {                     // ท่าย่อ
+  const step = moving ? s * 0.3 : 0;
+  T = [-1.3 + step, -1.3 - step, 2, 2, -0.5, -0.6, -0.9, -0.9, -0.2, 0.2, 0.35, 0];
+  drop = 0.37;
+}
+if (S.busy) {                                      // ท่าคุกเข่าเก็บของ / แล่เนื้อ
+  const w = Math.sin(S.t * 9) * 0.35;
+  T = [-1.4, 0.15, 1.9, 1.7, -0.9, -1 + w, -0.7, -0.6 - w, -0.15, 0.15, 0.45, w * 0.3];
+  drop = 0.4;
+}
+if (S.light && S.dash <= 0 && S.atk <= 0 && !(S.draw > 0)) T = moving
+  ? [-0.15, 0.35, 0.3, 0.6, 0.5, 0.5, -0.1, -0.1, -1.2, 1.2, S.run ? 0.6 : 0.3, 0]
+  : [-0.7, 0.1, 1.3, 0.2, -0.1, -0.1, -0.3, -0.3, -1.1, 1.1, 0, 0];
+if (S.med) { T = [-1.5, -1.5, 2.4, 2.4, -0.5, -0.5, -1.1, -1.1, -0.2, 0.2, 0, 0]; drop = 0.55; }
+if (S.atk > 0 && S.weapon < 2) {                   // ฟัน 2 ท่าสลับกัน / แทงหอก: ง้าง ฟาด คืนท่า
+  const t = 1 - S.atk / 0.45;
+  const A = S.weapon === 1
+    ? [[0.2, -0.3, 0.3, 0.4, -1, 0.6, -0.5, -2, -0.3, 0.3, -0.05, -0.7], [-0.9, 0.7, 0.9, 0.1, 0.5, -1.55, -0.3, 0, -0.6, 0.1, 0.35, 0.5]]
+    : S.combo % 2
+      ? [[0.3, -0.4, 0.3, 0.5, -0.5, -2.9, -0.8, -1, -0.5, 0.7, -0.12, -0.8], [-0.8, 0.5, 0.8, 0.2, 0.6, -0.4, -0.4, 0, -0.7, -0.7, 0.32, 0.8]]
+      : [[-0.2, 0.3, 0.4, 0.4, -0.6, -1.4, -0.6, -1.2, -0.4, -1, 0.05, 0.9], [-0.5, 0.4, 0.6, 0.3, 0.3, -1.5, -0.3, 0, -0.8, 1.4, 0.15, -0.9]];
+  if (t < 0.75) { T = A[t < 0.35 ? 0 : 1].slice(); rate = t < 0.35 ? 18 : 40; }
+}
+S.live(dt, moving);
+S.weapons[S.weapon].visible = !S.busy && !S.med && S.hold < 0;
+S.drop += (drop - S.drop) * Math.min(1, 18 * dt);
+S.roll += (roll - S.roll) * Math.min(1, 18 * dt);
+S.weapons[S.weapon].scale.setScalar(1);
+S.weapons[1].rotation.x = 0;
+if (S.draw > 0) {                                  // หยิบอาวุธจากหลัง
+  const t = 1 - S.draw / 0.6;                      // ล้วงถุงข้างเอว แล้วดึงออกมา
+  if (t < 0.5) { T[5] = 0.25; T[7] = -0.9; T[9] = -0.02; T[10] = 0.12; T[11] = 0.3; }
+  else { T[5] = -1.3; T[7] = -0.5; T[9] = 0.3; T[11] = -0.2; }
+  S.weapons[S.weapon].scale.setScalar(Math.max(0.01, Math.min(1, (t - 0.45) * 3)));
+}
+if (S.atk > 0) {                                   // ง้างแล้วโจมตี
+  S.atk -= dt;
+  const wind = 1 - S.atk / 0.45 < 0.35;
+  rate = 30;
+  if (S.weapon === 0) {
+    T[5] = wind ? -2.8 : -0.4; T[7] = wind ? -0.9 : -0.1; T[9] = wind ? 0.8 : -0.5;
+    T[11] = wind ? -0.6 : 0.6; T[10] = wind ? -0.05 : 0.22;
+    const cv = S.combo % 3;                        // ฟันเฉียง → ฟันแนวนอน → ฟันดิ่งจบท่า
+    if (cv === 2) { T[5] = -1.4; T[7] = wind ? -1.6 : -0.1; T[9] = wind ? -0.9 : 0.9; T[11] = wind ? 0.8 : -0.8; T[10] = 0.1; }
+    else if (cv === 0) { T[5] = wind ? -3 : -1; T[7] = wind ? -0.4 : -0.1; T[9] = 0; T[11] = 0; T[10] = wind ? -0.15 : 0.4; if (!air && !moving) { T[0] = -0.5; T[1] = 0.4; } }
+  } else if (S.weapon === 1) {
+    T[5] = wind ? 0.5 : -1.55; T[7] = wind ? -1.9 : 0; T[11] = wind ? -0.6 : 0.35;
+    T[10] = wind ? 0 : 0.28; S.weapons[1].rotation.x = Math.PI / 2;
+    if (S.combo % 3 === 2) { T[5] = -1.4; T[7] = -0.2; T[9] = wind ? -0.8 : 0.9; T[11] = wind ? 0.9 : -0.9; }   // กวาดหอก
+    else if (S.combo % 3 === 0) { T[5] = wind ? -2.6 : -1.2; T[10] = wind ? -0.2 : 0.45; }                      // ฟาดหอกจากบน
+    if (!air && !moving) { T[0] = -0.6; T[1] = 0.45; T[2] = 0.6; }
+  } else if (S.weapon === 4) {                     // ยิงธนู
+    T[5] = -1.55; T[7] = 0; T[4] = -1.5; T[6] = wind ? -2.2 : -0.3; T[8] = 0.3; T[11] = wind ? -0.7 : -0.4;
+  } else if (S.weapon === 3) {                     // หมัดตรง
+    T[5] = wind ? 0.4 : -1.55; T[7] = wind ? -1.8 : 0; T[4] = -0.5; T[6] = -1.4;
+    T[11] = wind ? -0.5 : 0.5; T[10] = wind ? 0 : 0.18;
+    if (S.combo % 3 === 2) { T[4] = wind ? 0.4 : -1.55; T[6] = wind ? -1.8 : 0; T[5] = -0.5; T[7] = -1.4; T[11] = wind ? 0.5 : -0.5; }       // หมัดซ้าย
+    else if (S.combo % 3 === 0) { T[1] = wind ? 0.3 : -1.5; T[3] = wind ? 1.5 : 0; T[4] = T[5] = -0.8; T[10] = wind ? 0.1 : -0.2; }        // เตะ
+  } else {
+    T[4] = T[5] = wind ? -0.8 : -1.55; T[6] = T[7] = wind ? -1.5 : 0;
+    T[8] = wind ? 0.3 : -0.1; T[9] = -T[8]; T[10] = wind ? -0.12 : 0.18; T[11] = 0;
+  }
+}
+S.pose ||= T.slice();
+S.pose = S.pose.map((v, i) => v + (T[i] - v) * Math.min(1, rate * dt));
+const P = S.pose;
+[G.legL, G.legR, G.legL.userData.low, G.legR.userData.low, G.armL, G.armR, G.armL.userData.low, G.armR.userData.low]
+  .forEach((joint, i) => joint.rotation.x = P[i]);
+G.armL.rotation.z = P[8]; G.armR.rotation.z = P[9];
+G.player.rotation.order = "YXZ";
+G.player.rotation.x = P[10];
+G.player.rotation.z = S.roll;
+G.player.userData.chest.rotation.y = P[11];
+for (let i = S.fx.length - 1; i >= 0; i--) {
+  const f = S.fx[i];
+  f.life -= dt;
+  f.m.position.x += f.vx * dt;
+  f.m.position.z += f.vz * dt;
+  f.m.material.opacity = Math.max(0, f.life / f.max);
+  if (f.life <= 0) {
+    G.scene.remove(f.m);
+    f.m.geometry.dispose(); f.m.material.dispose();
+    S.fx.splice(i, 1);
+  }
+}
+
+S.tick(dt);
+
+// กล้องข้ามไหล่ขวา
+const cp = Math.cos(S.pitch);
+const dir = new THREE.Vector3(-sin * cp, Math.sin(S.pitch), -cos * cp);
+const side = S.lock ? 0.85 : 0.6;
+const pivot = new THREE.Vector3(p.x + cos * side, p.y + 1.9, p.z - sin * side);
+G.camera.position.copy(pivot).addScaledVector(dir, -4);
+G.camera.position.y = Math.max(0.3, G.camera.position.y);
+G.camera.lookAt(pivot.addScaledVector(dir, 10));
+G.camera.fov += ((S.aim && S.weapon === 4 ? 38 : 65) - G.camera.fov) * Math.min(1, 10 * dt); G.camera.updateProjectionMatrix();
+const lift = S.drop;
+p.y -= lift;
+G.renderer.render(G.scene, G.camera);
+p.y += lift;
+
+}
+window.startGame = () => setTimeout(() => (function loop(now){ if(now){clock.dt=now-clock.last;clock.last=now;} frame(); requestAnimationFrame(loop); })(), 50);
+</script>
+<style>
+#auth{position:fixed;inset:0;z-index:10000;background:#123b36;display:flex;overflow:auto;padding:16px;font:15px sans-serif;color:#fff}
+#auth div.box{margin:auto;width:100%;max-width:320px;display:flex;flex-direction:column;gap:10px}
+#auth .view{display:flex;flex-direction:column;gap:10px}
+#auth input,#auth button{font:inherit;padding:11px;border-radius:10px;border:0}
+#auth button{background:#ffd166;color:#123b36;font-weight:bold}
+#auth button.alt{background:none;color:#fff;border:1px solid #fff6}
+#out{position:fixed;left:8px;top:8px;z-index:10001;padding:7px 10px;border-radius:10px;border:0;background:#0008;color:#fff}
+</style>
+<div id="auth"><div class="box">
+<h2 style="margin:0;text-align:center">ป่าฝึกเซียน</h2>
+<div id="v-login" class="view">
+<input id="em" type="email" placeholder="อีเมล" autocomplete="email">
+<input id="pw" type="password" placeholder="รหัสผ่าน" autocomplete="current-password">
+<button id="in">เข้าสู่ระบบ</button>
+<button id="google" class="alt">เข้าสู่ระบบด้วย Google</button>
+<button id="fg" class="alt">ลืมรหัสผ่าน</button>
+<button id="goup" class="alt">ยังไม่มีบัญชี? สมัครบัญชีใหม่</button>
+<button id="guest" class="alt">เล่นแบบไม่ล็อกอิน (เซฟในเครื่อง)</button>
+</div>
+<div id="v-signup" class="view" style="display:none">
+<h3 style="margin:0;text-align:center">สมัครบัญชีใหม่</h3>
+<input id="nm" placeholder="ชื่อในเกม" maxlength="20" autocomplete="nickname">
+<input id="em2" type="email" placeholder="อีเมล" autocomplete="email">
+<input id="pw2" type="password" placeholder="รหัสผ่าน (8 ตัวขึ้นไป มีตัวเลขและตัวอักษร)" autocomplete="new-password">
+<input id="pw3" type="password" placeholder="ยืนยันรหัสผ่านอีกครั้ง" autocomplete="new-password">
+<button id="up">สมัครบัญชี</button>
+<button id="goin" class="alt">มีบัญชีแล้ว? กลับไปเข้าสู่ระบบ</button>
+</div>
+<div id="msg" role="status" style="text-align:center;min-height:2.4em"></div>
+</div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+(() => {
+// Firebase Web App configuration (ค่าจาก Firebase Console)
+const firebaseConfig = {
+  apiKey: "AIzaSyBCoH0nt54E6veLAzpskjskJus5fS3Ki2M",
+  authDomain: "world-of-immortals-winx.firebaseapp.com",
+  databaseURL: "https://world-of-immortals-winx-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "world-of-immortals-winx",
+  storageBucket: "world-of-immortals-winx.firebasestorage.app",
+  messagingSenderId: "552262627460",
+  appId: "1:552262627460:web:d946b9d237eec31a40d2d1",
+  measurementId: "G-C8G60L8CYR"
+};
+const $ = (id) => document.getElementById(id), say = (t) => $("msg").textContent = t;
+const box = $("auth"), ls = localStorage;
+["keydown","keyup"].forEach((n) => box.addEventListener(n, (e) => e.stopPropagation()));
+let started = false, busy = false, signingUp = false;
+const show = (v) => {
+  $("v-login").style.display = v === "login" ? "" : "none";
+  $("v-signup").style.display = v === "signup" ? "" : "none";
+  say("");
+};
+$("goup").onclick = () => { $("em2").value = $("em").value; show("signup"); };
+$("goin").onclick = () => { $("em").value = $("em2").value; show("login"); };
+const start = () => { started = true; box.remove(); window.startGame(); };
+const ready = window.firebase && firebaseConfig.apiKey && firebaseConfig.databaseURL;
+$("guest").onclick = start;
+if (!ready) {
+  say("ระบบบัญชียังไม่เปิด: ต้องใส่ค่า Firebase ก่อน");
+  ["in","google","up","fg"].forEach((i) => $(i).disabled = true);
+  return;
+}
+$("guest").style.display = ls.getItem("xx-owner") ? "none" : "";
+if (location.protocol === "file:") {
+  say("ล็อกอินไม่ทำงานเมื่อเปิดไฟล์จากเครื่อง ต้องเปิดผ่าน https (เช่น Firebase Hosting) หรือ localhost");
+  ["in","google","up","fg"].forEach((i) => $(i).disabled = true);
+  return;
+}
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth(), db = firebase.firestore();
+auth.languageCode = "th";
+const fail = (e) => say({
+  "auth/email-already-in-use": "สมัครไม่ได้ ลองเข้าสู่ระบบหรือกดลืมรหัสผ่าน",
+  "auth/invalid-email": "รูปแบบอีเมลไม่ถูกต้อง",
+  "auth/too-many-requests": "ลองผิดหลายครั้งเกินไป รอสักครู่",
+  "auth/network-request-failed": "เชื่อมต่ออินเทอร์เน็ตไม่ได้",
+  "auth/weak-password": "รหัสผ่านง่ายเกินไป",
+  "auth/missing-email": "กรุณากรอกอีเมล",
+  "auth/unauthorized-domain": "โดเมนนี้ยังไม่ได้เพิ่มใน Firebase (Authentication > Settings > Authorized domains)",
+  "auth/operation-not-allowed": "ยังไม่ได้เปิดวิธีล็อกอินนี้ใน Firebase Console (Authentication > Sign-in method)",
+  "auth/account-exists-with-different-credential": "อีเมลนี้สมัครไว้ด้วยวิธีอื่นแล้ว ลองเข้าสู่ระบบด้วยอีเมลและรหัสผ่าน",
+  "auth/user-disabled": "บัญชีนี้ถูกระงับ"
+}[e.code] || "ทำรายการไม่สำเร็จ ตรวจอีเมลและรหัสผ่านอีกครั้ง");
+auth.getRedirectResult().catch((e) => fail(e));
+async function run(fn) {
+  if (busy) return; busy = true; say("กำลังดำเนินการ…");
+  try { await fn(); } catch (e) { fail(e); }
+  busy = false;
+}
+$("in").onclick = () => run(() => auth.signInWithEmailAndPassword($("em").value.trim(), $("pw").value));
+$("google").onclick = () => run(async () => {
+  const provider = new firebase.auth.GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  // ใช้ popup ก่อน (ใช้ได้ข้ามโดเมน เช่น GitHub Pages) ถ้าถูกบล็อกค่อยใช้ redirect
+  try { await auth.signInWithPopup(provider); }
+  catch (e) {
+    if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment"].includes(e.code)) await auth.signInWithRedirect(provider);
+    else if (e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") throw e;
+    else say("");
+  }
+});
+$("up").onclick = () => run(async () => {
+  const name = $("nm").value.trim(), email = $("em2").value.trim(), pw = $("pw2").value;
+  if (!name) return say("กรุณาตั้งชื่อในเกม");
+  if (!email) return say("กรุณากรอกอีเมล");
+  if (pw.length < 8 || !/\d/.test(pw) || !/\D/.test(pw)) return say("รหัสผ่านต้องยาว 8 ตัวขึ้นไป มีตัวเลขและตัวอักษร");
+  if (pw !== $("pw3").value) return say("รหัสผ่านสองช่องไม่ตรงกัน");
+  signingUp = true;
+  try {
+  const { user } = await auth.createUserWithEmailAndPassword(email, pw);
+  await user.updateProfile({ displayName: name });
+  await user.sendEmailVerification();
+  await auth.signOut();
+  $("pw2").value = ""; $("pw3").value = ""; $("pw").value = "";
+  $("em").value = email;
+  show("login");
+  say("สมัครสำเร็จ! ส่งลิงก์ยืนยันไปที่อีเมลแล้ว (ดูในสแปมด้วย) กดยืนยันแล้วเข้าสู่ระบบที่นี่");
+  } finally { signingUp = false; }
+});
+$("fg").onclick = () => run(async () => {
+  await auth.sendPasswordResetEmail($("em").value.trim());
+  say("ถ้ามีบัญชีนี้ จะได้รับลิงก์ตั้งรหัสใหม่ทางอีเมล");
+});
+
+auth.onAuthStateChanged(async (user) => {
+  if (!user || started) return;
+  if (!user.emailVerified) {
+    if (signingUp) return;
+    await user.sendEmailVerification().catch(() => {});
+    say("กรุณายืนยันอีเมลจากลิงก์ที่ส่งให้ก่อน แล้วเข้าสู่ระบบใหม่");
+    return auth.signOut();
+  }
+  await user.getIdToken(true).catch(() => {});
+  const ref = db.collection("saves").doc(user.uid);
+  let cloud;
+  try { cloud = await ref.get({ source: "server" }); }
+  catch (e) { return say("โหลดเซฟไม่ได้ ตรวจอินเทอร์เน็ตแล้วรีเฟรชหน้า"); }
+  const owner = ls.getItem("xx-owner");
+  if (owner && owner !== user.uid) { ls.removeItem("xx-save"); ls.removeItem("xx-dirty"); }
+  const keepLocal = owner === user.uid && ls.getItem("xx-dirty") && ls.getItem("xx-save");
+  if (cloud.exists && !keepLocal) ls.setItem("xx-save", cloud.data().save);
+  ls.setItem("xx-owner", user.uid);
+  let last = cloud.exists ? cloud.data().save : null;
+  const sync = async () => {
+    const save = ls.getItem("xx-save");
+    if (!save || save === last) return true;
+    ls.setItem("xx-dirty", "1");
+    try {
+      await ref.set({ save, name: user.displayName || "", at: firebase.firestore.FieldValue.serverTimestamp() });
+      last = save; ls.removeItem("xx-dirty"); return true;
+    } catch (e) { return false; }
+  };
+  started = true; box.remove();
+  window.openLobby(user, window.startGame);
+  setInterval(sync, 30000);
+  document.addEventListener("visibilitychange", () => { if (document.hidden) sync(); });
+  window.addEventListener("pagehide", () => { sync(); });
+  const out = document.createElement("button");
+  out.id = "out"; out.textContent = (user.displayName || "ผู้เล่น") + " · ออกจากระบบ";
+  out.onclick = async () => {
+    const ok = await Promise.race([sync(), new Promise((r) => setTimeout(() => r(false), 5000))]);
+    if (!ok) { out.textContent = "เซฟขึ้นคลาวด์ไม่ได้ ลองใหม่"; return; }
+    await auth.signOut();
+    ["xx-save","xx-owner","xx-dirty"].forEach((k) => ls.removeItem(k));
+    location.reload();
+  };
+  document.body.appendChild(out);
+});
+})();
+</script><script>
+window.openLobby = (user, start) => {
+  const db = firebase.database(), me = user.uid, myName = (user.displayName || "ผู้เล่น").slice(0, 20);
+  const code = me.slice(0, 8).toUpperCase();
+  const styleNow = () => { try { const v = localStorage.getItem("xx-style"); return ["chibi", "anime", "block", "block2", "block2f", "mc", "mcf"].includes(v) ? v : "mc"; } catch (e) { return "mc"; } };
+  const el = (tag, text, parent, fn) => { const d = document.createElement(tag); d.textContent = text; parent?.appendChild(d); if (fn) d.onclick = () => Promise.resolve(fn()).catch(() => say("ทำรายการไม่สำเร็จ")); return d; };
+  const lob = el("div", "", document.body); lob.id = "auth";
+  const box = el("div", "", lob); box.className = "box";
+  ["keydown", "keyup"].forEach((n) => lob.addEventListener(n, (e) => e.stopPropagation()));
+  el("h2", "ล็อบบี้", box);
+  el("div", `${myName} · รหัสเพื่อน ${code}`, box);
+  const base = (c) => c === "mcf" ? "mc" : c === "block2f" ? "block2" : c;
+  const isFem = (c) => c === "mcf" || c === "block2f";
+  const FV = { mc: "mcf", block2: "block2f" };
+  const sel = (k) => {
+    if (styleNow() === k) return;
+    if (host !== me) return say("อยู่ในห้องเพื่อน เปลี่ยนทรงไม่ได้ กดออกจากห้องก่อน");
+    try { localStorage.setItem("xx-style", k); } catch (e) {}
+    paint(); return enter(me);
+  };
+  el("b", "เพศ", box);
+  const genderRow = el("div", "", box);
+  [["m", "ชาย"], ["f", "หญิง"]].forEach(([k, t]) => {
+    el("button", t, genderRow, () => {
+      const c = styleNow();
+      if (k === "f") return isFem(c) ? null : sel(FV[c] || "mcf");
+      return c === "mcf" ? sel("mc") : c === "block2f" ? sel("block2") : null;
+    }).dataset.k = k;
+  });
+  el("b", "ทรงตัวละคร", box);
+  const styleRow = el("div", "", box);
+  [["mc", "มายคราฟต์ (ตามรูป)"], ["block2", "บล็อกตัวสูง (ภาพร่างใหม่)"], ["block", "บล็อกตัวป้อม (ภาพร่างแรก)"], ["anime", "สไตล์อนิเมะ"], ["chibi", "ชิบิ หัวโต"]].forEach(([k, t]) => {
+    el("button", t, styleRow, () => {
+      const c = styleNow();
+      if (base(c) === k) return null;
+      return sel(isFem(c) && FV[k] ? FV[k] : k);
+    }).dataset.k = k;
+  });
+  const paint = () => {
+    const cur = styleNow(), fem = isFem(cur);
+    genderRow.querySelectorAll("button").forEach((b) => { b.style.outline = (b.dataset.k === "f") === fem ? "3px solid #3fb7a5" : "none"; });
+    styleRow.querySelectorAll("button").forEach((b) => { b.style.outline = b.dataset.k === base(cur) ? "3px solid #3fb7a5" : "none"; });
+  };
+  paint();
+  const msg = el("div", "", box), say = (t) => msg.textContent = t;
+  el("b", "ห้อง (สูงสุด 4 คน)", box); const team = el("div", "", box);
+  const go = el("button", "เข้าสู่โลก", box, () => !room ? say("ยังเชื่อมต่อห้องไม่ได้") : host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
+  const back = el("button", "ออกจากห้องเพื่อน", box, () => enter(me)); back.className = "alt";
+  const input = el("input", "", box); input.placeholder = "รหัสเพื่อน 8 ตัว"; input.maxLength = 8;
+  el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
+    const id = (await db.ref("codes/" + input.value.trim().toUpperCase()).get()).val();
+    if (!id || id === me) return say("ไม่พบรหัสนี้");
+    await db.ref(`friendReq/${id}/${me}`).set(myName); say("ส่งคำขอแล้ว");
+  });
+  const reqs = el("div", "", box), invs = el("div", "", box);
+  el("b", "เพื่อน", box); const list = el("div", "", box);
+  const rows = (path, holder, draw) => db.ref(path).on("value", (s) => {
+    holder.replaceChildren();
+    Object.entries(s.val() || {}).forEach(([id, name]) => { const r = el("p", name + " ", holder); draw(id, name, r); });
+  });
+  rows("friendReq/" + me, reqs, (id, name, r) => {
+    r.prepend("คำขอจาก ");
+    el("button", "รับ", r, () => db.ref().update({ [`friends/${me}/${id}`]: name, [`friends/${id}/${me}`]: myName, [`friendReq/${me}/${id}`]: null }));
+    el("button", "ปฏิเสธ", r, () => db.ref(`friendReq/${me}/${id}`).remove());
+  });
+  rows("friends/" + me, list, (id, name, r) => {
+    el("button", "ชวน", r, async () => { await db.ref(`invites/${id}/${me}`).set(myName); say("ชวนแล้ว"); });
+    el("button", "ลบ", r, () => db.ref().update({ [`friends/${me}/${id}`]: null, [`friends/${id}/${me}`]: null }));
+  });
+  rows("invites/" + me, invs, (id, name, r) => {
+    r.append("ชวนเข้าห้อง ");
+    el("button", "เข้าร่วม", r, async () => { await db.ref(`invites/${me}/${id}`).remove(); await enter(id); });
+  });
+
+  let host, room, slot, playing = false;
+  async function leave() {
+    if (!room) return;
+    room.off();
+    await room.onDisconnect().cancel();
+    if (host === me) await room.remove();
+    else await Promise.all([room.child("slots/" + slot), room.child("pos/" + me)].map(async (r) => { await r.onDisconnect().cancel(); await r.remove().catch(() => {}); }));
+    room = null;
+  }
+  async function enter(id) {
+    await leave();
+    host = id; room = db.ref("rooms/" + id); slot = null;
+    if (id === me) {
+      await room.onDisconnect().remove();
+      slot = 0; await room.set({ slots: { 0: { uid: me, name: myName, st: styleNow() } } });
+    } else {
+      for (let i = 1; i < 4 && slot === null; i++) {
+        const r = await room.child("slots/" + i).transaction((v) => v ? undefined : { uid: me, name: myName, st: styleNow() }, undefined, false).catch(() => null);
+        if (r?.committed) slot = i;
+      }
+      if (slot === null) { room = null; await enter(me); return say("ห้องเต็มหรือเข้าไม่ได้"); }
+      await room.child("slots/" + slot).onDisconnect().remove();
+      await room.child("pos/" + me).onDisconnect().remove();
+    }
+    back.style.display = id === me ? "none" : "";
+    room.on("value", (s) => {
+      const v = s.val(), people = Object.values(v?.slots || {});
+      if (id !== me && !people.some((p) => p.uid === id)) { say("หัวหน้าห้องออกแล้ว"); enter(me); return; }
+      team.replaceChildren(); people.forEach((p) => el("div", "• " + p.name, team));
+      draw(people, v?.pos || {});
+      if (v?.started && !playing) { playing = true; lob.style.display = "none"; start(); }
+    });
+    if (playing && id === me) await room.child("started").set(true);
+  }
+
+  // ตัวละครของเพื่อนในโลก
+  const others = {};
+  function draw(people, pos) {
+    const G = runtimeScene.__xx;
+    if (!G) return;
+    for (const id in others) if (!people.some((p) => p.uid === id)) { G.scene.remove(others[id]); delete others[id]; }
+    people.forEach(({ uid, name, st }) => {
+      const p = pos[uid];
+      if (uid === me || !p) return;
+      let o = others[uid];
+      if (!o) {
+        o = others[uid] = window.makeAvatar(st);
+        const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+        const x = c.getContext("2d"); x.font = "bold 32px sans-serif"; x.textAlign = "center"; x.fillStyle = "#fff"; x.strokeStyle = "#000"; x.lineWidth = 5;
+        x.strokeText(name, 128, 42); x.fillText(name, 128, 42);
+        const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c) }));
+        tag.scale.set(2.4, 0.6, 1); tag.position.y = ({ chibi: 2.15, anime: 2.5, block: 2.75, block2: 2.95, block2f: 2.95 })[st] || 2.6; o.add(tag);
+        o.position.set(p.x, p.y, p.z); G.scene.add(o);
+      }
+      o.position.set(p.x, p.y, p.z); o.rotation.y = p.r;
+    });
+  }
+  let sent = "";
+  setInterval(() => {
+    const G = runtimeScene.__xx;
+    if (!playing || !room || !G) return;
+    const q = G.player.position, n = (v) => Math.round(v * 100) / 100;
+    const p = { x: n(q.x), y: n(q.y), z: n(q.z), r: n(G.player.rotation.y) };
+    const key = host + JSON.stringify(p);
+    if (key !== sent) { sent = key; room.child("pos/" + me).set(p).catch(() => { sent = ""; }); }
+  }, 100);
+
+  db.ref("codes/" + code).transaction((v) => v ? undefined : me, undefined, false).catch(() => {});
+  enter(me).catch(() => say("เชื่อมต่อห้องไม่ได้ ตรวจ databaseURL และ Rules"));
+};
+</script>
+</body></html>
