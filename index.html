@@ -578,7 +578,8 @@ if (!runtimeScene.__xx) {
   window.addEventListener("keydown", (e) => { if (e.code === "KeyE" && !e.repeat) use(); });
 
   const nums = [];
-  function num(o, text, color) {                  // ตัวเลขดาเมจลอย
+  function num(o, text, color, remote) {
+    if (!remote) window.MP?.fx?.(o, text, color);                  // ตัวเลขดาเมจลอย
     const d = document.createElement("div"); d.textContent = text;
     d.style.cssText = "position:absolute;pointer-events:none;font:bold 20px sans-serif;text-shadow:0 0 3px #000;color:" + color;
     root.appendChild(d); nums.push({ d, o, t: 0, ox: rand(-20, 20) });
@@ -590,7 +591,7 @@ if (!runtimeScene.__xx) {
       const dx = b.position.x - player.position.x, dz = b.position.z - player.position.z, d = Math.hypot(dx, dz);
       if (b.userData.hp <= 0 || d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
       const dm = w === 3 ? 1 : 2, u = b.userData, ar = u.armor ?? 2, ab = Math.min(ar, dm), tr = dm - ab;
-      if (window.MP?.guest) { if (ab) num(b, "🛡" + ab * 10, "#7dd3fc"); if (tr) num(b, "-" + tr * 10, "#fca5a5"); if (tr && u.hp - tr <= 0) gain(10); MP.hit(beasts.indexOf(b), dm); continue; }
+      if (window.MP?.guest) { if (tr && u.hp - tr <= 0) gain(10); MP.hit(beasts.indexOf(b), dm); continue; }
       u.armor = ar - ab; u.hp -= tr;                // เกราะรับก่อน ส่วนที่เกินเป็นความเสียหายจริง
       if (ab) num(b, "🛡" + ab * 10, "#7dd3fc");
       if (tr) num(b, "-" + tr * 10, "#fca5a5");
@@ -1401,6 +1402,7 @@ window.openLobby = (user, start) => {
   el("h2", "ล็อบบี้", box);
   el("div", `${myName} · รหัสเพื่อน ${code}`, box);
   const msg = el("div", "", box), say = (t) => msg.textContent = t;
+  const uidL = el("div", "UID: " + me, box); uidL.style.cssText = "font-size:11px;opacity:.6;word-break:break-all;user-select:text";
   try { const m = sessionStorage.getItem("mpmsg"); if (m) { say(m); sessionStorage.removeItem("mpmsg"); } } catch (e) {}
 
   // แผงห้อง: รายชื่อ + แชท (ใช้ทั้งในล็อบบี้และในเกม)
@@ -1445,7 +1447,7 @@ window.openLobby = (user, start) => {
 
   // ---------- ห้อง ----------
   let host, room, slot, playing = false, slots = {}, allies = {}, posData = {}, swingN = 0, listeners = [];
-  const others = {}, r2 = (v) => Math.round(v * 100) / 100;
+  const seenD = new Set(), others = {}, r2 = (v) => Math.round(v * 100) / 100;
   const isAlly = (u) => !!(allies[me]?.[u] && allies[u]?.[me]);
   const on = (ref, ev, fn) => { ref.on(ev, fn); listeners.push(() => ref.off(ev, fn)); };
   const tgl = el("button", "💬", document.body, () => { pn.style.display = pn.style.display === "none" ? "" : "none"; }); tgl.id = "mpt"; tgl.style.display = "none";
@@ -1485,7 +1487,7 @@ window.openLobby = (user, start) => {
         if (!people.some((p) => p.uid === host)) return gone("หัวหน้าห้องปิดห้องแล้ว");
         if (!people.some((p) => p.uid === me)) return gone("คุณถูกเตะออกจากห้อง");
       }
-      renderTeam(); syncOthers();
+      renderTeam(); syncOthers(); MP.refreshSel?.();
     });
     on(rm.child("allies"), "value", (s) => { allies = s.val() || {}; renderTeam(); });
     on(rm.child("pos"), "value", (s) => { posData = s.val() || {}; syncOthers(); });
@@ -1497,11 +1499,22 @@ window.openLobby = (user, start) => {
       el("div", line, chatLog); chatLog.scrollTop = 1e9;
       if (playing && pn.style.display === "none") { const f = el("div", line, feed); setTimeout(() => f.remove(), 6000); }
     });
+    let init = true; rm.child("fx").once("value").then(() => { init = false; });
+    on(rm.child("fx"), "child_added", (s) => {
+      if (init) return;
+      const v = s.val(); if (host === me) setTimeout(() => s.ref.remove().catch(() => {}), 4000);
+      if (!v || v.u === me || !playing || seenD.has(s.key)) return; seenD.add(s.key);
+      MPG.num({ position: new THREE.Vector3(+v.x || 0, +v.y || 0, +v.z || 0) }, String(v.t), String(v.c), true);
+    });
+    let initC = true; rm.child("cmd").once("value").then(() => { initC = false; });
+    on(rm.child("cmd"), "child_added", (s) => { if (!initC && !seenD.has("c" + s.key)) { seenD.add("c" + s.key); const v = s.val(); if (v) runCmd(v); } });
     on(rm.child("pdmg/" + me), "child_added", (s) => {
-      const v = s.val(); s.ref.remove();
+      const v = s.val(); s.ref.remove().catch(() => {});
       const G = runtimeScene.__xx;
-      if (!v || !playing || !G || isAlly(v.f)) return;
+      if (seenD.has(s.key)) return; seenD.add(s.key);
+      if (!v || !playing || !G || isAlly(v.f) || MP.god || Date.now() < MP.safe) return;
       const d = Math.min(20, +v.d || 0); G.S.hp -= d; G.S.med = false; MPG.num(G.player, "-" + d, "#fca5a5");
+      if (G.S.hp <= 0) MP.safe = Date.now() + 3000;
     });
     if (id === me) on(rm.child("hits"), "child_added", (s) => {
       const h = s.val(); s.ref.remove();
@@ -1531,7 +1544,11 @@ window.openLobby = (user, start) => {
   }
 
   // ---------- ในโลก ----------
-  const MP = window.MP = { guest: false, mobs: [] };
+  const MP = window.MP = { guest: false, mobs: [], safe: 0 };
+  MP.fx = (o, t, c) => {
+    if (!room || !playing || Object.keys(slots).length < 2 || !/^(-|🛡)/.test(t)) return;
+    room.child("fx").push({ x: r2(o.position.x), y: r2(o.position.y), z: r2(o.position.z), t: String(t).slice(0, 12), c: String(c).slice(0, 9), u: me, at: firebase.database.ServerValue.TIMESTAMP }).catch(() => {});
+  };
   MP.hit = (i, d) => room?.child("hits").push({ i, d });
   MP.carve = (i) => { if (MP.guest && room && i >= 0) room.child("hits").push({ i, c: 1 }); };
   MP.swing = () => { swingN++; };
@@ -1552,7 +1569,7 @@ window.openLobby = (user, start) => {
       const g = others[id].g, dx = g.position.x - p.x, dz = g.position.z - p.z, d = Math.hypot(dx, dz);
       if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
       const dmg = (w === 3 ? 1 : 2) * 10;
-      room.child("pdmg/" + id).push({ f: me, d: dmg }); MPG.num(g, "-" + dmg, "#fca5a5");
+      room.child("pdmg/" + id).push({ f: me, d: dmg }); 
     }
   };
   function begin() {
@@ -1578,23 +1595,45 @@ window.openLobby = (user, start) => {
       }
       o.t = p;
       if ((p.a || 0) !== o.n) {                       // เห็นเพื่อนโจมตี
-        o.n = p.a || 0;
+        o.n = p.a || 0; o.atk = 0.45;
         try { const m = MPG.add(MPG.ball(0.3), 0x7ff6ff, p.x + Math.sin(p.r), p.y + 1.2, p.z + Math.cos(p.r), G.scene, true); setTimeout(() => G.scene.remove(m), 250); } catch (e) {}
       }
     });
   }
+  let lastF = performance.now();
   function frameLoop() {
     requestAnimationFrame(frameLoop);
+    const now = performance.now(), dt = Math.min(0.1, (now - lastF) / 1000) || 0.016; lastF = now;
+    const Gm = runtimeScene.__xx;
+    if (Gm && MP.fr && Date.now() < MP.fr.until) { Gm.player.position.set(MP.fr.x, MP.fr.y, MP.fr.z); Gm.S.vy = 0; }
     for (const id in others) {
-      const o = others[id], g = o.g, t = o.t; if (!t) continue;
-      g.position.x += (t.x - g.position.x) * 0.25; g.position.y += (t.y - g.position.y) * 0.25; g.position.z += (t.z - g.position.z) * 0.25;
+      const o = others[id], g = o.g, t = o.t, u = g.userData; if (!t) continue;
+      const px = g.position.x, pz = g.position.z; g.scale.setScalar(t.k || 1);
+      g.position.x += (t.x - px) * 0.25; g.position.y += (t.y - g.position.y) * 0.25; g.position.z += (t.z - pz) * 0.25;
       const dr = Math.atan2(Math.sin(t.r - g.rotation.y), Math.cos(t.r - g.rotation.y)); g.rotation.y += dr * 0.25;
+      o.v = (o.v || 0) * 0.8 + Math.hypot(g.position.x - px, g.position.z - pz) / dt * 0.2;
+      const moving = o.v > 0.5, run = o.v > 4.5, air = g.position.y > 0.05;
+      o.ph = (o.ph || 0) + dt * (run ? 14 : 8);
+      const sw = moving ? Math.sin(o.ph) * (run ? 0.9 : 0.55) : 0;
+      if (!u.legL) continue;
+      u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw; u.armR.rotation.x = sw;
+      if (u.chest) u.chest.rotation.y = sw * 0.18;
+      u.legL.userData.low.rotation.x = air ? 1.1 : Math.max(0, -sw) * 1.4;
+      u.legR.userData.low.rotation.x = air ? 1.1 : Math.max(0, sw) * 1.4;
+      const el = moving ? (run ? -1.2 : -0.35) : -0.1;
+      u.armL.userData.low.rotation.x = el; u.armR.userData.low.rotation.x = el;
+      if (u.hair) u.hair.rotation.x = moving ? (run ? 0.55 : 0.25) : Math.sin(now / 500) * 0.05;
+      if (o.atk > 0) {                                  // ท่าฟันของเพื่อน
+        o.atk = Math.max(0, o.atk - dt); const k = 1 - o.atk / 0.45;
+        u.armR.rotation.x = -2.2 + k * 2.4; u.armR.userData.low.rotation.x = -0.2;
+        if (u.chest) u.chest.rotation.y = -0.5 + k * 0.9;
+      }
     }
   }
   let sent = "";
   setInterval(() => {
     const G = runtimeScene.__xx; if (!playing || !room || !G) return;
-    const q = G.player.position, p = { x: r2(q.x), y: r2(q.y), z: r2(q.z), r: r2(G.player.rotation.y), a: swingN };
+    const q = G.player.position, p = { x: r2(q.x), y: r2(q.y), z: r2(q.z), r: r2(G.player.rotation.y), a: swingN, k: r2(G.player.scale.x) };
     const key = host + JSON.stringify(p);
     if (key !== sent) { sent = key; room.child("pos/" + me).set(p).catch(() => { sent = ""; }); }
   }, 100);
@@ -1603,6 +1642,58 @@ window.openLobby = (user, start) => {
     room.child("mobs").set(MPG.beasts.map((b) => [r2(b.position.x), r2(b.position.z), r2(b.rotation.y), b.userData.hp, b.userData.armor ?? 2, b.visible ? 1 : 0])).catch(() => {});
   }, 200);
 
+
+  const banner = (t) => { const b = el("div", t, document.body); b.style.cssText = "position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:10003;background:#000d;color:#ffd166;padding:10px 18px;border-radius:12px;font:bold 18px sans-serif;max-width:80vw;text-align:center;pointer-events:none"; setTimeout(() => b.remove(), 6000); };
+  function runCmd(v) {
+    const G = runtimeScene.__xx; if (!G || !playing || typeof v.c !== "string") return;
+    const harm = ["kill", "fling", "freeze", "kick"].includes(v.c);
+    if (v.t === "all" ? (harm && v.u === me) : v.t !== me) return;
+    const S = G.S, n = Math.max(0, Math.min(60, +v.n || 0));
+    if (v.c === "msg") banner("📢 " + String(v.m || "").slice(0, 100));
+    else if (v.c === "heal") { S.hp = S.qi = S.sta = 1e9; banner("✨ แอดมินฟื้นฟูคุณ"); }
+    else if (v.c === "kill") { S.hp = 0; banner("💀 แอดมินสังหารคุณ"); }
+    else if (v.c === "fling") { S.vy = 28; banner("🚀 โดนดีดขึ้นฟ้า!"); }
+    else if (v.c === "freeze") { const q = G.player.position; MP.fr = { until: Date.now() + (n || 5) * 1000, x: q.x, y: q.y, z: q.z }; banner("🧊 โดนแช่แข็ง"); }
+    else if (v.c === "tp") { G.player.position.set(+v.x || 0, 0, +v.z || 0); banner("🌀 โดนวาป"); }
+    else if (v.c === "scale") G.player.scale.setScalar(Math.max(0.3, Math.min(4, +v.n || 1)));
+    else if (v.c === "kick") gone("ถูกแอดมินเตะออกจากห้อง");
+  }
+  function initAdmin() {
+    MP.admin = true;
+    const ja = el("div", "", box); ja.className = "mp";
+    el("b", "🛡 แอดมิน: เข้าห้องผู้เล่นคนใดก็ได้", ja);
+    const ci = el("input", "", ja); ci.placeholder = "รหัสเพื่อน 8 ตัวของเจ้าของห้อง"; ci.maxLength = 8;
+    el("button", "เข้าห้อง", ja, async () => {
+      const id = (await db.ref("codes/" + ci.value.trim().toUpperCase()).get()).val();
+      if (!id) return say("ไม่พบรหัส"); await enter(id);
+    });
+    const ap = el("div", "", pn); ap.className = "mp"; ap.style.background = "#4a1d1d";
+    el("b", "🛡 คำสั่งแอดมิน", ap);
+    const sel = el("select", "", ap), numI = el("input", "", ap), txt = el("input", "", ap);
+    numI.type = "number"; numI.placeholder = "วินาที (แช่แข็ง) เช่น 5"; txt.placeholder = "ข้อความประกาศ";
+    MP.refreshSel = () => {
+      const old = sel.value; sel.replaceChildren(); el("option", "ทุกคน", sel).value = "all";
+      Object.values(slots).forEach((p) => { if (p.uid !== me) el("option", p.name, sel).value = p.uid; });
+      sel.value = [...sel.options].some((o) => o.value === old) ? old : "all";
+    };
+    MP.refreshSel();
+    const send = (c, o = {}) => {
+      if (!room) return;
+      const r = room.child("cmd").push({ c, t: sel.value || "all", u: me, at: firebase.database.ServerValue.TIMESTAMP, ...o });
+      setTimeout(() => r.remove().catch(() => {}), 5000);
+    };
+    const bt = (t, fn) => el("button", t, ap, fn);
+    bt("ฮีล", () => send("heal")); bt("ฆ่า", () => send("kill")); bt("ดีดขึ้นฟ้า", () => send("fling"));
+    bt("แช่แข็ง", () => send("freeze", { n: Math.max(1, Math.min(60, +numI.value || 5)) }));
+    bt("ดึงมาหาฉัน", () => { const q = runtimeScene.__xx.player.position; send("tp", { x: r2(q.x), z: r2(q.z) }); });
+    bt("ตัวใหญ่", () => send("scale", { n: 3 })); bt("ตัวเล็ก", () => send("scale", { n: 0.4 })); bt("ขนาดปกติ", () => send("scale", { n: 1 }));
+    bt("ประกาศ", () => { if (txt.value.trim()) send("msg", { m: txt.value.trim().slice(0, 100) }); });
+    bt("เตะออก", () => send("kick"));
+    bt("วาปไปหา", () => { const t = posData[sel.value]; if (t) runtimeScene.__xx.player.position.set(t.x, t.y, t.z); });
+    bt("อมตะ: ปิด", function () { MP.god = !MP.god; this.textContent = "อมตะ: " + (MP.god ? "เปิด" : "ปิด"); });
+    setInterval(() => { const G = runtimeScene.__xx; if (MP.god && G && G.S.hp < 50) G.S.hp = 1e9; }, 200);
+  }
+  db.ref("admins/" + me).get().then((s) => { if (s.val() === true) initAdmin(); }).catch(() => {});
   db.ref("codes/" + code).transaction((v) => v ? undefined : me, undefined, false).catch(() => {});
   enter(me).catch(() => say("เชื่อมต่อห้องไม่ได้ ตรวจ databaseURL และ Rules"));
 };
