@@ -15,11 +15,31 @@ window.XX = (() => {
 
   // ---------- โค้ดรีดีม: แก้ตรงนี้ได้เลย รูปแบบ "โค้ด": [[ลำดับไอเทม, จำนวน], ...] ----------
   const CODES = {
+    "STARTER": [[100, 1], [102, 1], [104, 1], [106, 1]],        // หมวก ชุด กางเกง รองเท้า (เลข 100+ = อุปกรณ์ ดูตาราง EQ)
+    "BAGUP": [[114, 1], [112, 1]],                               // ถุงผ้าเก็บของ + แหวนมิติ (ขยายกระเป๋า)
+    "FLYSWORD": [[110, 1], [108, 1], [109, 1]],                  // กระบี่บินเหล็กเย็น + เครื่องประดับ 2 ชิ้น
     "WELCOME": [[0, 5], [1, 3], [2, 5]],
     "XIAN2026": [[2, 20], [3, 2]],
     "LINGSHI": [[2, 50]],
     "NEWYEAR2027": [[0, 10], [1, 10], [2, 30], [3, 5]],
   };
+
+  // ---------- อุปกรณ์: [ชื่อ, ช่อง, ค่า, สี] ----------
+  // ช่อง head/body/legs/feet/acc = เพิ่มพลังสูงสุด (ค่า) · fly = กระบี่บิน (สีกระบี่) · ring/pouch = เพิ่มช่องกระเป๋า (ค่า)
+  // เลขในโค้ดรีดีม = 100 + ลำดับในตารางนี้ (เริ่มที่ 0)
+  const EQ = [
+    ["หมวกผ้าป่า", "head", 5], ["มงกุฎหยกเขียว", "head", 15],
+    ["ชุดศิษย์เซียน", "body", 10], ["เสื้อเกราะเมฆา", "body", 25],
+    ["กางเกงผ้าฝ้าย", "legs", 6], ["กางเกงลมปราณ", "legs", 16],
+    ["รองเท้าผ้า", "feet", 4], ["รองเท้าเมฆา", "feet", 12],
+    ["สร้อยหยก", "acc", 8], ["กำไลวิญญาณ", "acc", 14],
+    ["กระบี่บินเหล็กเย็น", "fly", 0, 0x9fe8ff], ["กระบี่บินสายฟ้า", "fly", 0, 0xffe066],
+    ["แหวนมิติ", "ring", 8], ["แหวนมิติสวรรค์", "ring", 16],
+    ["ถุงผ้าเก็บของ", "pouch", 4], ["ถุงเก็บของหยก", "pouch", 8], ["ถุงเก็บของฟ้า", "pouch", 12],
+  ];
+  const BASE_CAP = 8;                                       // ช่องกระเป๋าพื้นฐาน (วัตถุดิบ 4 ชนิดกินไป 4 ช่อง)
+  const capOf = (eq) => BASE_CAP + ["ring", "pouch"].reduce((a, s) => a + (eq && eq[s] >= 0 && EQ[eq[s]] ? EQ[eq[s]][2] : 0), 0);
+  const nameOf = (k) => k >= 100 ? (EQ[k - 100] ? EQ[k - 100][0] : "?") : ITEMS[k];
 
   // ---------- ปุ่มที่ปรับตำแหน่งได้ (ตำแหน่งตั้งต้นตรงกับของเดิมในเกม) ----------
   const BTN = {
@@ -32,7 +52,7 @@ window.XX = (() => {
     attack: { n: "โจมตี",    w: 85,  h: 85,  round: 1, at: (W, H) => [W - 210, H - 210] },
     aim:    { n: "เล็ง",      w: 70,  h: 70,  round: 1, at: (W, H) => [W - 100, H - 300] },
     weapon: { n: "อาวุธ",    w: 66,  h: 52,  at: (W, H) => [W - 76, 80] },
-    bag:    { n: "กระเป๋า",  w: 66,  h: 52,  at: (W, H) => [W - 76, 140] },
+    bag:    { n: "กระเป๋า",  w: 66,  h: 52,  at: (W, H) => [10, 292] },
     menu:   { n: "เมนู",      w: 66,  h: 52,  at: (W, H) => [10, 232] },
     use:    { n: "เก็บ/ใช้",  w: 120, h: 48,  at: (W, H) => [W / 2 - 60, H * 0.58] },
     cfg:    { n: "⚙",         w: 46,  h: 40,  at: (W, H) => [W - 108, 8] },
@@ -73,6 +93,7 @@ window.XX = (() => {
 .xxtoast b{display:block;color:#ffd166;font-size:17px;margin-bottom:6px}
 .xxtoast div{font-size:18px;margin-top:3px}
 @keyframes xxpop{from{opacity:0;transform:translateX(-50%) scale(.8)}to{opacity:1;transform:translateX(-50%) scale(1)}}
+.xxhint{position:fixed;left:50%;top:12%;transform:translateX(-50%);z-index:10068;max-width:84vw;background:#000d;color:#ffd166;padding:9px 16px;border-radius:12px;font:bold 15px sans-serif;text-align:center;pointer-events:none}
 .xxk{position:fixed;left:10px;bottom:10px;z-index:10000;max-width:300px;background:#0007;border-radius:10px;padding:8px 10px;color:#fff;font:12px/1.55 sans-serif;pointer-events:none;display:none}
 `;
   document.head.appendChild(st);
@@ -139,9 +160,16 @@ window.XX = (() => {
     document.querySelectorAll(".xxtoast").forEach((n) => n.remove());
     const t = h("div", "xxtoast", null, document.body);
     h("b", null, "🎁 รีดีมสำเร็จ! ได้รับของเข้าตัวแล้ว", t);
-    reward.forEach(([k, n]) => h("div", null, "✦ " + ITEMS[k] + " ×" + n, t));
+    reward.forEach(([k, n]) => h("div", null, "✦ " + nameOf(k) + (k >= 100 && n === 1 ? "" : " ×" + n), t));
     const gone = () => t.remove();
     t.onclick = gone; setTimeout(gone, 4200);
+  }
+
+  let hintT = null;
+  function hint(t) {                                  // ข้อความแจ้งเตือนสั้นๆ กลางบนจอ
+    document.querySelectorAll(".xxhint").forEach((n) => n.remove());
+    const d = h("div", "xxhint", t, document.body);
+    clearTimeout(hintT); hintT = setTimeout(() => d.remove(), 2200);
   }
 
   // ---------- รีดีมโค้ด ----------
@@ -166,22 +194,35 @@ window.XX = (() => {
     if (!reward) {                                     // โค้ดเพิ่มทีหลังในฐานข้อมูล: redeem/<โค้ด> = { "0": 5, "2": 10 }
       try {
         const v = (await firebase.database().ref("redeem/" + code).get()).val();
-        if (v && typeof v === "object") reward = Object.entries(v).map(([k, n]) => [+k, +n]).filter(([k, n]) => k >= 0 && k < ITEMS.length && n > 0 && n <= 9999);
+        if (v && typeof v === "object") reward = Object.entries(v).map(([k, n]) => [+k, +n]).filter(([k, n]) => ((k >= 0 && k < ITEMS.length) || (k >= 100 && k < 100 + EQ.length)) && n > 0 && n <= 9999);
       } catch (e) {}
     }
     if (!reward || !reward.length) return { ok: false, msg: "ไม่พบโค้ดนี้ หรือโค้ดหมดอายุแล้ว" };
     if (usedHas(code)) return { ok: false, msg: "โค้ดนี้คุณใช้ไปแล้ว" };
+    const need = reward.reduce((a, [k, n]) => a + (k >= 100 ? Math.min(n, 99) : 0), 0);
+    if (need) {                                        // อุปกรณ์ต้องมีช่องว่างในกระเป๋า
+      const st = api.game ? api.game.state() : (() => { let r; lsEdit((d) => { r = { eq: d.eq || {}, own: d.own || [] }; }); return r; })();
+      const free = capOf(st.eq) - 4 - st.own.length;
+      if (need > free) return { ok: false, msg: "กระเป๋าไม่พอ ต้องมีช่องว่างอีก " + (need - free) + " ช่อง แล้วลองใหม่ (โค้ดยังไม่ถูกใช้)" };
+    }
     if (api.game) {
       api.red.add(code);
       reward.forEach(([k, n]) => api.game.give(k, n));
       api.game.saveNow();
     } else {
-      lsEdit((d) => { d.red.push(code); reward.forEach(([k, n]) => { d.got[k] = (d.got[k] || 0) + n; }); });
+      lsEdit((d) => { d.red.push(code); d.own = d.own || []; reward.forEach(([k, n]) => { if (k >= 100) for (let i = 0; i < n; i++) d.own.push(k - 100); else d.got[k] = (d.got[k] || 0) + n; }); });
     }
     try { window.__sync?.(); } catch (e) {}
     toast(reward);
     return { ok: true, msg: "ยืนยันโค้ดสำเร็จ รับของแล้ว" };
   }
+
+  const HELP = [
+    ["การเล่น", ["จอยซ้ายเดิน ลากจอหมุนกล้อง", "กระโดด 3 ครั้ง = วิชาตัวเบา", "วิ่งแล้วกดย่อ = สไลด์", "เข้าใกล้สมุนไพร แร่ หรือซากหมู แล้วกดปุ่มกลางจอ", "สมาธิแล้วเปิดบ่มเพาะเพื่อใช้หินวิญญาณ"]],
+    ["กระเป๋าและอุปกรณ์", ["แตะของในกระเป๋าเพื่อเลือก แล้วกดปุ่มสวมใส่/ถือ/ทิ้ง หรือลากไปวางที่ช่อง", "ช่องกระเป๋าเพิ่มได้จากแหวนมิติและถุงเก็บของ (ช่องพิเศษ)", "แถบอาวุธด้านล่างใช้สลับอาวุธที่ถือ"]],
+    ["กระบี่บิน", ["ใช้ได้ตั้งแต่ขั้นใหญ่ 3", "ขณะบิน ใช้กระบี่เป็นอาวุธไม่ได้", "ใช้พร้อมวิชาตัวเบาไม่ได้ (ต้องเลิกอย่างใดอย่างหนึ่งก่อน)"]],
+    ["คีย์บอร์ด (คอม)", ["WASD เดิน · Space กระโดด · Shift ล็อกกล้อง · R วิ่ง · Q พุ่ง · C ย่อ", "F/คลิกซ้าย โจมตี · 1–5 อาวุธ · E เก็บ · X สมาธิ · Z เล็ง", "B กระเป๋า · V บ่มเพาะ · G กระบี่บิน · O ตั้งค่า · Esc ปิดหน้าต่าง"]],
+  ];
 
   // ---------- หน้าต่างตั้งค่า ----------
   let ov = null;
@@ -203,7 +244,7 @@ window.XX = (() => {
       h("span", null, "⚙ ตั้งค่า" + (lobby ? " (ล็อบบี้)" : " (ในเกม)"), head);
       h("button", "sm", "✕", head).onclick = close;
       const tabs = h("div", "xxtabs", null, pan);
-      [["gen", "ทั่วไป"], ["btn", "ปุ่ม"], ["code", "รีดีมโค้ด"]].forEach(([k, t]) => {
+      [["gen", "ทั่วไป"], ["btn", "ปุ่ม"], ["code", "โค้ด"], ["help", "ช่วยเหลือ"]].forEach(([k, t]) => {
         const b = h("button", k === cur ? "" : "off", t, tabs); b.onclick = () => { cur = k; render(); };
       });
       const body = h("div", "xxr", null, pan); body.style.gap = "12px";
@@ -245,6 +286,11 @@ window.XX = (() => {
         h("button", "", "✋ เปิดโหมดจัดวางปุ่ม", body).onclick = () => { close(); editLayout(); };
         h("button", "off", "รีเซ็ตตำแหน่งและขนาดปุ่ม", body).onclick = () => { cfg.pos = {}; cfg.sz = {}; save(); apply(); render(); };
         if (kbd()) h("div", "xxn", "ตอนนี้อยู่โหมดคีย์บอร์ด ปุ่มบนจอจะถูกซ่อนในเกม (เปลี่ยนโหมดได้ในแท็บทั่วไป)", body);
+      } else if (cur === "help") {
+        HELP.forEach(([t, lines]) => {
+          h("b", null, t, body);
+          h("div", "xxn", lines.join("\n"), body).style.whiteSpace = "pre-line";
+        });
       } else {
         h("div", "xxn", "กรอกโค้ดแล้วกดยืนยัน ของจะเข้ากระเป๋าทันที (1 โค้ดใช้ได้ 1 ครั้งต่อบัญชี)", body);
         const inp = h("input", null, null, body); inp.type = "text"; inp.placeholder = "กรอกโค้ดที่นี่"; inp.maxLength = 32;
@@ -329,7 +375,7 @@ window.XX = (() => {
     }
   }
 
-  const api = { cfg, save, kbd, apply, register, redeem, toast, openSettings, editLayout, ITEMS, game: null, red: new Set(), isOpen: () => openCount > 0 };
+  const api = { cfg, save, kbd, apply, register, redeem, toast, hint, EQ, capOf, nameOf, openSettings, editLayout, ITEMS, game: null, red: new Set(), isOpen: () => openCount > 0 };
   return api;
 })();
 </script>
@@ -981,7 +1027,8 @@ if (!runtimeScene.__xx) {
   Object.assign(S, { big: 1, sub: 0, hold: -1, failing: false, mute: false });
   const subs = ["ต่ำ", "กลาง", "สูง", "สูงสุด"];
   const need = () => 30 * S.big + 15 * S.sub * S.big;
-  const maxV = () => 100 + (S.big - 1) * 40 + S.sub * 10;
+  const maxV = () => 100 + (S.big - 1) * 40 + S.sub * 10 + eqBonus();
+  function eqBonus() { let b = 0; for (const s of ["head", "body", "legs", "feet", "acc1", "acc2"]) if (eq[s] >= 0 && EQ[eq[s]]) b += EQ[eq[s]][2]; return b; }
   const cost = () => 30 + (S.big - 1) * 35 + S.sub * 8;
   const rate = (n) => Math.min(100, 80 - (S.big - 1) * 8 + n * 15);
   const ROOTS = [["รากวิญญาณสวรรค์ (ธาตุเดียว)", 2.2, 3], ["รากคู่ (สองธาตุ)", 1.5, 10], ["รากสามธาตุ", 1.1, 22], ["รากห้าธาตุ (ผสม)", 0.7, 35], ["ไร้รากวิญญาณ", 0.3, 30]];
@@ -994,13 +1041,18 @@ if (!runtimeScene.__xx) {
     S.path = none ? OTHER[Math.floor(Math.random() * 4)] : "วิถีเซียน";
     menu("🌟 ชะตาฟ้ากำหนด\nพรสวรรค์: " + TAL[S.tal][0] + "\nรากวิญญาณ: " + ROOTS[S.root][0] + "\nสายฝึกตน: " + S.path + (none ? "\n(ไร้ราก จึงสุ่มสายอื่นให้)" : ""), []);
   }
-  const KEY = "xx-save"; XX.red = new Set();                          // บันทึกระดับพลังในเครื่อง
+  const KEY = "xx-save"; XX.red = new Set();
+  const EQ = XX.EQ, capOf = XX.capOf, eq = { head: -1, body: -1, legs: -1, feet: -1, acc1: -1, acc2: -1, fly: -1, ring: -1, pouch: -1 }; let own = [];   // อุปกรณ์ที่สวมอยู่ / อุปกรณ์ในกระเป๋า                          // บันทึกระดับพลังในเครื่อง
   try { const d = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (d) { (d.red || []).forEach((c) => XX.red.add(c)); S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
+    if (d) { (d.red || []).forEach((c) => XX.red.add(c)); if (d.eq) for (const s in eq) if (EQ[d.eq[s]]) eq[s] = d.eq[s]; if (Array.isArray(d.own)) own = d.own.filter((i) => EQ[i]); S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
   setTimeout(() => { if (S.path === undefined) rollFate(); }, 400);
-  const saveNow = () => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got, red: [...XX.red] })); } catch (e) {} };
+  const saveNow = () => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got, red: [...XX.red], eq, own })); } catch (e) {} };
   setInterval(saveNow, 2000);
-  XX.game = { saveNow, give: (k, n) => { got[k] += n; bagText(); tone(700, 1400, 0.25, "triangle"); } };   // ให้ของจากโค้ดรีดีม
+  XX.game = { saveNow, state: () => ({ eq, own }), give: (k, n) => {
+    if (k >= 100) { for (let i = 0; i < Math.min(n, 99); i++) own.push(k - 100); syncInv(); if (modal && modal.dataset.inv) invRender(); }
+    else { got[k] += n; bagText(); }
+    tone(700, 1400, 0.25, "triangle");
+  } };   // ให้ของจากโค้ดรีดีม
 
   let ac = null;
   root.addEventListener("pointerdown", () => { ac ||= new (window.AudioContext || window.webkitAudioContext)(); ac.resume(); }, true);
@@ -1102,10 +1154,7 @@ if (!runtimeScene.__xx) {
   }
   const btn = (text, left, fn) => tap(ui(text, `left:${left}px;top:232px;width:66px;height:52px;border-radius:12px`), fn);
   btn("บ่มเพาะ", 82, () => { if (!S.failing) cultivate(); });
-  const help = () => menu("วิธีเล่น\nจอยซ้ายเดิน ลากจอหมุนกล้อง\nกระโดด 3 ครั้ง = วิชาตัวเบา\nวิ่งแล้วกดย่อ = สไลด์\nเข้าใกล้สมุนไพร แร่ หรือซากหมู แล้วกดปุ่มกลางจอ\nกระเป๋า: แตะของเพื่อถือ แตะซ้ำเพื่อเก็บ\nสมาธิแล้วเปิดบ่มเพาะเพื่อใช้หินวิญญาณ", [
-    [S.mute ? "เปิดเสียง" : "ปิดเสียง", () => { S.mute = !S.mute; XX.cfg.mute = S.mute; XX.save(); help(); }],
-  ]);
-  btn("ช่วยเหลือ", 154, () => { if (!S.failing) help(); });
+  const help = () => XX.openSettings("game", "help");   // ช่วยเหลืออยู่ในตั้งค่า
 
   // ธนู
   for (let t = -3; t <= 3; t++) {                  // คันธนูโค้ง หน้าโค้งชี้ไปทางเป้า
@@ -1140,43 +1189,170 @@ if (!runtimeScene.__xx) {
   const sword = add(box(0.18, 0.05, 1.5), 0x9fe8ff, 0, -0.05, 0, player, true); sword.visible = false;
   const flyBtn = ui("กระบี่บิน", "left:10px;top:325px;width:66px;height:52px;border-radius:12px");
   tap(flyBtn, () => {
-    if (S.big >= 4) S.fly = !S.fly; else menu("กระบี่วิญญาณ\nใช้บินได้ตั้งแต่ขั้นใหญ่ 4", []);
+    if (S.fly) { S.fly = false; return; }
+    if (S.big < 3) return menu("กระบี่วิญญาณ\nใช้บินได้ตั้งแต่ขั้นใหญ่ 3", []);
+    if (S.light) return XX.hint("กำลังใช้วิชาตัวเบาอยู่ ใช้กระบี่บินพร้อมกันไม่ได้");
+    S.fly = true;
+    if (S.weapon === 0) XX.hint("กระบี่ใช้บินอยู่ ตอนนี้ใช้เป็นอาวุธไม่ได้");
   });
-  const mb = [...root.children].filter((e) => ["สมาธิ", "บ่มเพาะ", "ช่วยเหลือ", "กระบี่บิน"].includes(e.textContent));
+  const mb = [...root.children].filter((e) => ["สมาธิ", "บ่มเพาะ", "กระบี่บิน"].includes(e.textContent));
   mb.forEach((e, i) => { e.style.left = (82 + i * 72) + "px"; e.style.top = "232px"; e.style.display = "none"; });
   const menuBtn = ui("เมนู", "left:10px;top:232px;width:66px;height:52px;border-radius:12px");
   tap(menuBtn, () => mb.forEach((e) => e.style.display = e.style.display === "none" ? "flex" : "none"));
-  // ---------- กระเป๋าแบบช่อง ลากสลับได้ + ช่องหลัก ----------
-  const inv = [0, 1, 2, 3].concat(Array(16).fill(-1)), hot = [-1, -1, -1, -1], KN = ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"];
-  let selK = -1;
-  const cellCss = "width:54px;height:54px;border-radius:10px;border:2px solid #fff8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:bold 11px sans-serif;text-align:center;touch-action:none;box-sizing:border-box;";
+  // ---------- ตัวละคร อุปกรณ์ และกระเป๋า (ป็อปอัพ) ----------
+  const inv = Array(64).fill(-1), hot = [-1, -1, -1, -1], KN = ["สมุนไพร", "เนื้อ", "หินวิญญาณ", "ยา"];
+  const SL = { head: "หัว", body: "ตัว", legs: "ท่อนล่าง", feet: "เท้า", acc1: "ประดับ 1", acc2: "ประดับ 2", fly: "กระบี่บิน", ring: "แหวนมิติ", pouch: "ถุงเก็บของ" };
+  const SI = { head: "🎩", body: "👘", legs: "👖", feet: "👟", acc1: "📿", acc2: "📿", fly: "🗡", ring: "💍", pouch: "👝" };
+  const EFX = (id) => { const [, t, v] = EQ[id]; return t === "ring" || t === "pouch" ? "ช่องกระเป๋า +" + v : t === "fly" ? "ใช้บินด้วยกระบี่เล่มนี้" : "พลังสูงสุด +" + v; };
+  const TYPE_TH = { head: "หัว", body: "ตัว", legs: "ท่อนล่าง", feet: "เท้า", acc: "เครื่องประดับ", fly: "กระบี่บิน", ring: "แหวนมิติ", pouch: "ถุงเก็บของ" };
+  const cellCss = "width:50px;height:50px;border-radius:10px;border:2px solid #fff8;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font:bold 10px sans-serif;text-align:center;touch-action:none;box-sizing:border-box;overflow:hidden;line-height:1.25;padding:1px;cursor:pointer;";
+  let sel = null, pv = null;
+
   function holdItem(k) { if (k < 0 || got[k] < 1) return; S.hold = S.hold === k ? -1 : k; S.draw = 0.6; tone(500, 300, 0.15, "triangle"); }
-  function openInv() {
-    modal?.remove();
-    modal = ui("", "left:50%;top:50%;transform:translate(-50%,-50%);width:300px;max-height:80%;overflow:auto;flex-direction:column;justify-content:flex-start;gap:6px;border-radius:16px;background:#123b36f2;padding:12px;box-sizing:border-box;font-size:12px;touch-action:pan-y");
-    modal.onpointerdown = (e) => e.stopPropagation();
-    const label = (t) => { const d = ui(t, "position:static;flex:none;border:0;background:none"); modal.appendChild(d); };
-    const grid = (tag, arr) => {
-      const g = document.createElement("div"); g.style.cssText = "display:grid;grid-template-columns:repeat(5,54px);gap:4px;justify-content:center;flex:none";
-      arr.forEach((k, i) => { const c = document.createElement("div"); c.style.cssText = cellCss + "background:" + (k >= 0 && k === selK ? "#2a9d8f" : "#0006"); c.innerHTML = k < 0 ? "" : KN[k] + "<br>" + got[k]; c.dataset.a = tag; c.dataset.i = i; g.appendChild(c); });
-      modal.appendChild(g);
+
+  function syncInv() {                              // จัดให้ช่องกระเป๋าตรงกับของที่มี และไม่ให้อยู่เกินช่องที่ปลดล็อก
+    const cnt = {}; own.forEach((id) => cnt[id] = (cnt[id] || 0) + 1);
+    inv.forEach((t, i) => { if (t >= 100) { const id = t - 100; if (cnt[id] > 0) cnt[id]--; else inv[i] = -1; } });
+    for (const id in cnt) for (let n = 0; n < cnt[id]; n++) { const f = inv.indexOf(-1); if (f >= 0) inv[f] = 100 + +id; }
+    [0, 1, 2, 3].forEach((k) => { if (!inv.includes(k)) { const f = inv.indexOf(-1); if (f >= 0) inv[f] = k; } });
+    const cap = capOf(eq);
+    for (let i = cap; i < inv.length; i++) if (inv[i] !== -1) { const f = inv.indexOf(-1); if (f >= 0 && f < cap) { inv[f] = inv[i]; inv[i] = -1; } }
+  }
+  function commit(nEq, nOwn) {                      // เปลี่ยนชุด: ถ้าช่องกระเป๋าไม่พอจะไม่เปลี่ยน
+    if (4 + nOwn.length > capOf(nEq)) { XX.hint("กระเป๋าไม่พอ ต้องมีช่องว่างก่อน"); return false; }
+    Object.assign(eq, nEq); own = nOwn; syncInv(); tone(600, 900, 0.1, "triangle");
+    return true;
+  }
+  function equipFrom(id, slot) {
+    const ty = EQ[id][1], slots = ty === "acc" ? ["acc1", "acc2"] : [ty];
+    const s = slot || slots.find((x) => eq[x] < 0) || slots[0];
+    const nOwn = own.slice(); nOwn.splice(nOwn.indexOf(id), 1);
+    if (eq[s] >= 0) nOwn.push(eq[s]);
+    if (commit({ ...eq, [s]: id }, nOwn)) sel = null;
+  }
+  function unequip(s) { if (eq[s] >= 0 && commit({ ...eq, [s]: -1 }, own.concat(eq[s]))) sel = null; }
+  const fits = (id, s) => { const ty = EQ[id][1]; return ty === s || (ty === "acc" && s.startsWith("acc")); };
+
+  function makePreview() {                          // ตัวละครหมุนได้ในป็อปอัพ
+    try {
+      const w = 100, h = 204, r = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      r.setPixelRatio(Math.min(window.devicePixelRatio, 2)); r.setSize(w, h);
+      const sc = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, w / h, 0.1, 50);
+      sc.add(new THREE.HemisphereLight(0xe8fff8, 0x35523f, 1.1));
+      const dl = new THREE.DirectionalLight(0xffffff, 0.8); dl.position.set(2, 4, 5); sc.add(dl);
+      const av = window.makeAvatar((() => { try { return localStorage.getItem("xx-style"); } catch (e) { return null; } })());
+      sc.add(av); cam.position.set(0, 1.0, 5.4); cam.lookAt(0, 0.95, 0);
+      const o = { el: r.domElement, alive: true, stop() { o.alive = false; try { r.dispose(); if (r.forceContextLoss) r.forceContextLoss(); } catch (e) {} } };
+      o.el.style.cssText = "width:100px;height:204px;display:block";
+      (function loop() { if (!o.alive) return; if (!modal || !modal.dataset.inv) return o.stop(); av.rotation.y += 0.012; r.render(sc, cam); requestAnimationFrame(loop); })();
+      return o;
+    } catch (e) { return null; }
+  }
+  function closeInv() { if (modal && modal.dataset.inv) { if (pv) pv.stop(); pv = null; modal.remove(); modal = null; } }
+
+  function tapCell(f) {
+    if (f.a === "bag") { const i = +f.i; if (i >= capOf(eq)) return; sel = inv[i] === -1 ? null : { w: "bag", i }; }
+    else if (f.a === "eq") sel = eq[f.s] >= 0 ? { w: "eq", s: f.s } : null;
+    else if (f.a === "hot") {
+      const i = +f.i, t = sel && sel.w === "bag" ? inv[sel.i] : -1;
+      if (t >= 0 && t < 4) hot[i] = hot[i] === t ? -1 : t; else holdItem(hot[i]);
+    }
+  }
+  function dragDrop(f, t) {
+    const cap = capOf(eq);
+    if (f.a === "bag" && t.a === "bag") { const i = +f.i, j = +t.i; if (i < cap && j < cap) { [inv[i], inv[j]] = [inv[j], inv[i]]; sel = null; } }
+    else if (f.a === "bag" && t.a === "eq") { const tk = inv[+f.i]; if (tk >= 100) { if (fits(tk - 100, t.s)) equipFrom(tk - 100, t.s); else XX.hint("ของชิ้นนี้ใส่ช่อง" + SL[t.s] + "ไม่ได้"); } }
+    else if (f.a === "eq" && t.a === "bag") unequip(f.s);
+    else if (f.a === "bag" && t.a === "hot") { const tk = inv[+f.i]; if (tk >= 0 && tk < 4) hot[+t.i] = tk; }
+    else if (f.a === "hot" && t.a === "hot") { const i = +f.i, j = +t.i; [hot[i], hot[j]] = [hot[j], hot[i]]; }
+    else if (f.a === "hot") hot[+f.i] = -1;
+  }
+
+  function invRender() {
+    if (!modal || !modal.dataset.inv) return;
+    syncInv(); modal.replaceChildren();
+    const mk = (css, text, parent = modal) => { const d = document.createElement("div"); d.style.cssText = css; if (text != null) d.textContent = text; parent.appendChild(d); return d; };
+    const top = mk("display:flex;justify-content:space-between;align-items:center;width:100%;font-weight:bold;font-size:14px");
+    mk("", "🎒 ตัวละครและกระเป๋า", top);
+    mk("padding:5px 14px;border-radius:8px;background:#fff2;cursor:pointer", "ปิด", top).onclick = closeInv;
+    const body = mk("display:flex;flex-wrap:wrap;gap:12px;width:100%;align-items:flex-start;justify-content:center");
+
+    // ซ้าย: ตัวละคร + ช่องสวมใส่
+    const Lc = mk("display:flex;flex-direction:column;gap:6px;flex:none", null, body);
+    const eg = mk("display:grid;grid-template-columns:50px 100px 50px;grid-template-rows:repeat(4,50px);gap:4px", null, Lc);
+    const slotCell = (s, parent, pos) => {
+      const id = eq[s], on = sel && sel.w === "eq" && sel.s === s;
+      const c = mk(cellCss + pos + "background:" + (on ? "#2a9d8f" : "#0006") + ";", null, parent);
+      c.innerHTML = id >= 0 ? EQ[id][0] : `<span style="opacity:.55;font-size:15px">${SI[s]}</span><span style="opacity:.55">${SL[s]}</span>`;
+      c.dataset.a = "eq"; c.dataset.s = s;
     };
-    label("กระเป๋า (ลากของเพื่อสลับช่อง)"); grid("inv", inv); label("ช่องหลัก"); grid("hot", hot);
-    const row = (t, fn) => { const d = ui(t, "position:static;flex:none;width:100%;box-sizing:border-box;padding:8px;border-radius:10px"); d.onclick = fn; modal.appendChild(d); };
-    row("ถือ/เก็บของที่เลือก", () => { holdItem(selK); openInv(); });
-    row("ทิ้ง 1 ชิ้น", () => { if (selK >= 0 && got[selK] > 0) { S.hold = selK; dropBtn.onpointerdown({ stopPropagation() {} }); S.hold = -1; } openInv(); });
-    row("ปิด", () => { modal.remove(); modal = null; });
+    slotCell("head", eg, "grid-column:1;grid-row:1;"); slotCell("body", eg, "grid-column:1;grid-row:2;");
+    slotCell("legs", eg, "grid-column:1;grid-row:3;"); slotCell("feet", eg, "grid-column:1;grid-row:4;");
+    slotCell("acc1", eg, "grid-column:3;grid-row:1;"); slotCell("acc2", eg, "grid-column:3;grid-row:2;");
+    const pvBox = mk("grid-column:2;grid-row:1 / span 4;display:flex;align-items:center;justify-content:center;background:#0004;border-radius:10px;overflow:hidden;font-size:60px", null, eg);
+    if (!pv || !pv.alive) pv = makePreview();
+    if (pv) pvBox.appendChild(pv.el); else pvBox.textContent = "🧘";
+    mk("font-weight:bold;text-align:center", "ช่องพิเศษ", Lc);
+    const sg = mk("display:grid;grid-template-columns:repeat(3,1fr);gap:4px", null, Lc);
+    ["fly", "ring", "pouch"].forEach((s) => slotCell(s, sg, "width:100%;"));
+
+    // ขวา: กระเป๋า + รายละเอียด + ช่องหลัก + แถบอาวุธ
+    const Rc = mk("display:flex;flex-direction:column;gap:6px;flex:1;min-width:250px", null, body);
+    const cap = capOf(eq), used = 4 + own.length;
+    mk("font-weight:bold", `กระเป๋า ${used}/${cap} ช่อง · ลากเพื่อสลับ/สวมใส่`, Rc);
+    const bg = mk("display:grid;grid-template-columns:repeat(5,50px);gap:4px;justify-content:center", null, Rc);
+    const total = Math.ceil(cap / 5) * 5;
+    for (let i = 0; i < total; i++) {
+      const t = inv[i], locked = i >= cap, on = sel && sel.w === "bag" && sel.i === i;
+      const c = mk(cellCss + "background:" + (locked ? "#0003" : on ? "#2a9d8f" : "#0006") + (!locked && t >= 0 && t < 4 && S.hold === t ? ";border-color:#ffd166" : "") + (locked ? ";opacity:.45" : ""), null, bg);
+      if (locked) c.textContent = "🔒";
+      else { c.dataset.a = "bag"; c.dataset.i = i; if (t >= 100) c.textContent = EQ[t - 100][0]; else if (t >= 0) c.innerHTML = KN[t] + "<br>" + got[t]; }
+    }
+    const dt = mk("background:#0004;border-radius:10px;padding:6px 8px;min-height:32px;line-height:1.45", null, Rc);
+    const act = mk("display:flex;flex-wrap:wrap;gap:6px", null, Rc);
+    const ab = (t, fn) => { mk("padding:7px 12px;border-radius:9px;background:#ffd166;color:#123b36;font-weight:bold;cursor:pointer", t, act).onclick = () => { fn(); invRender(); }; };
+    const tk = sel && sel.w === "bag" ? inv[sel.i] : -1;
+    if (sel && sel.w === "bag" && (sel.i >= cap || tk === -1)) sel = null;
+    if (sel && sel.w === "eq" && eq[sel.s] < 0) sel = null;
+    if (!sel) dt.textContent = "แตะของหรือช่องสวมใส่เพื่อดูรายละเอียด";
+    else if (sel.w === "eq") {
+      const id = eq[sel.s]; dt.textContent = `${EQ[id][0]} · ${TYPE_TH[EQ[id][1]]} · ${EFX(id)}`;
+      ab("ถอดออก", () => unequip(sel.s));
+    } else if (tk >= 100) {
+      const id = tk - 100; dt.textContent = `${EQ[id][0]} · ${TYPE_TH[EQ[id][1]]} · ${EFX(id)}`;
+      ab("สวมใส่", () => equipFrom(id));
+    } else {
+      dt.textContent = `${KN[tk]} ×${got[tk]}`;
+      ab(S.hold === tk ? "เก็บเข้าตัว" : "ถือ", () => holdItem(tk));
+      ab("ทิ้ง 1 ชิ้น", () => { if (got[tk] > 0) { S.hold = tk; dropBtn.onpointerdown({ stopPropagation() {} }); S.hold = -1; } });
+    }
+    mk("font-weight:bold", "ช่องหลัก · เลือกของในกระเป๋าแล้วแตะช่องเพื่อวาง", Rc);
+    const hg = mk("display:grid;grid-template-columns:repeat(4,50px);gap:4px;justify-content:center", null, Rc);
+    hot.forEach((k, i) => { const c = mk(cellCss + "background:#0006", null, hg); if (k >= 0) c.innerHTML = KN[k] + "<br>" + got[k]; c.dataset.a = "hot"; c.dataset.i = i; });
+    mk("font-weight:bold", "อาวุธ · แตะเพื่อสลับถือ", Rc);
+    const wt = mk("display:flex;gap:4px", null, Rc);
+    names.forEach((n, i) => {
+      const b = mk(`flex:1;padding:9px 2px;border-radius:9px;border:2px solid #fff8;text-align:center;font-weight:bold;font-size:11px;cursor:pointer;background:${S.weapon === i ? "#2a9d8f" : "#0006"}`, n, wt);
+      b.onclick = () => { pick(i); if (i === 0 && S.fly) XX.hint("กระบี่ใช้บินอยู่ ตอนนี้ใช้เป็นอาวุธไม่ได้"); invRender(); };
+    });
+  }
+  function openInv() {
+    if (modal && modal.dataset.inv) return closeInv();
+    modal?.remove();
+    modal = ui("", "left:50%;top:50%;transform:translate(-50%,-50%);width:min(96vw,640px);max-height:92%;overflow:auto;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:8px;border-radius:16px;background:#123b36f2;padding:10px;box-sizing:border-box;font-size:12px;touch-action:pan-y");
+    modal.dataset.inv = "1"; modal.dataset.closable = "1";
+    modal.onpointerdown = (e) => e.stopPropagation();
     let from = null;
-    modal.addEventListener("pointerdown", (e) => { const c = e.target.closest("[data-a]"); from = c ? { c, x: e.clientX, y: e.clientY } : null; });
+    modal.addEventListener("pointerdown", (e) => { const c = e.target.closest("[data-a]"); from = c ? { c, a: c.dataset.a, i: c.dataset.i, s: c.dataset.s, x: e.clientX, y: e.clientY } : null; });
     modal.addEventListener("pointerup", (e) => {
       if (!from) return;
       const f = from; from = null;
       const t = document.elementFromPoint(e.clientX, e.clientY)?.closest("[data-a]");
-      const A = (c) => c.dataset.a === "inv" ? inv : hot, ix = (c) => +c.dataset.i;
-      if (t && t !== f.c && Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) { const a = A(f.c), b = A(t), x = ix(f.c), y = ix(t); [a[x], b[y]] = [b[y], a[x]]; }
-      else selK = A(f.c)[ix(f.c)];
-      openInv();
+      if (t && t !== f.c && Math.hypot(e.clientX - f.x, e.clientY - f.y) > 10) dragDrop(f, { a: t.dataset.a, i: t.dataset.i, s: t.dataset.s });
+      else tapCell(f);
+      invRender();
     });
+    invRender();
   }
   const hotEls = hot.map((k, i) => { const d = ui("", `left:calc(50% + ${(i - 2) * 58 + 2}px);bottom:20px;width:54px;height:54px;border-radius:10px;font-size:11px;text-align:center;white-space:pre-line`); d.onpointerdown = (e) => { e.stopPropagation(); holdItem(hot[i]); }; return d; });
   let oldHp = 100, oldVy = 0, oldDash = 0, oldSum = 0, stepAt = 0;
@@ -1190,7 +1366,10 @@ if (!runtimeScene.__xx) {
     oldHp = S.hp; oldVy = S.vy; oldDash = S.dash; oldSum = sum;
     if (S.hold >= 0 && got[S.hold] < 1) S.hold = -1;
     held.forEach((m, i) => m.visible = S.hold === i && !S.busy);
+    if (S.fly && S.big < 3) S.fly = false;
     sword.visible = !!S.fly;
+    weapons[0].visible = S.weapon === 0 && !S.fly;          // กระบี่ที่ใช้บินอยู่ ถือเป็นอาวุธไม่ได้
+    { const fc = eq.fly >= 0 && EQ[eq.fly] ? EQ[eq.fly][3] : 0x9fe8ff; if (sword.userData.fc !== fc) { sword.userData.fc = fc; sword.material.color.set(fc); sword.material.emissive.set(fc); } }
     hotEls.forEach((d, i) => { const k = hot[i], t = k < 0 ? "" : KN[k] + "\n" + got[k]; if (d.textContent !== t) d.textContent = t; d.style.background = k >= 0 && S.hold === k ? "#2a9d8f" : "#0006"; });
     dropBtn.style.display = "none";
     aimBtn.style.display = S.weapon === 4 ? "flex" : "none"; aimBtn.style.background = S.aim ? "#2a9d8f" : "#0006";
@@ -1254,6 +1433,7 @@ if (!runtimeScene.__xx) {
   };
   function attack() {
     if (S.atk > 0 || S.busy) return;
+    if (S.fly && S.weapon === 0) return XX.hint("กำลังใช้กระบี่บินอยู่ จึงใช้กระบี่เป็นอาวุธไม่ได้ (เปลี่ยนอาวุธ หรือเลิกบิน)");
     if (S.weapon === 2) { if (S.qi < 12) return; S.qi -= 12; }
     S.med = false;
     S.atk = 0.45;
@@ -1325,8 +1505,8 @@ if (!runtimeScene.__xx) {
   // ---------- คีย์ลัดสำหรับคอม + ปุ่มตั้งค่า + ระบบปรับตำแหน่งปุ่ม ----------
   window.addEventListener("keydown", (e) => {
     if (e.repeat) return;
-    const closable = modal && [...modal.children].some((c) => c.textContent === "ปิด");
-    if (e.code === "Escape") { if (closable) { modal.remove(); modal = null; } else XX.openSettings("game"); return; }
+    const closable = modal && (modal.dataset.closable || [...modal.children].some((c) => c.textContent === "ปิด"));
+    if (e.code === "Escape") { if (closable) { if (modal.dataset.inv) closeInv(); else { modal.remove(); modal = null; } } else XX.openSettings("game"); return; }
     if (e.code === "KeyO") return XX.openSettings("game");
     if (S.busy || (modal && !closable)) return;
     if (e.code === "KeyB") openInv();
@@ -1407,14 +1587,14 @@ if (far > 115) { p.x *= 115 / far; p.z *= 115 / far; }
 if (p.y === 0) { S.jumps = 0; S.light = false; }
 if (S.jump) {                                      // กระโดด 2 ครั้ง ครั้งที่ 3 ใช้วิชาตัวเบา
   if (p.y === 0) { if (S.sta >= 5) { S.vy = 8; S.jumps = 1; S.sta -= 5; } }
-  else if (S.fly && S.big >= 4) S.vy = 7;
+  else if (S.fly && S.big >= 3) { if (p.y < 40) S.vy = 7; }
   else if (S.light) { if (S.qi >= 4 && p.y < 30) { S.vy = 7; S.qi -= 4; } }
   else if (S.jumps === 1) { S.vy = 8; S.jumps = 2; }
   else if (S.jumps === 2 && S.qi >= 10) { S.light = true; S.vy = 7; S.qi -= 10; }
 }                  // กระโดด
 S.jump = false;
 S.vy -= 22 * dt;
-if (S.fly && S.big >= 4) { S.vy = Math.max(-1, S.vy + 22 * dt * 0.9); S.qi -= 1.5 * dt; if (S.qi <= 1) S.fly = false; }
+if (S.fly && S.big >= 3) { S.light = false; S.vy = Math.min(14, Math.max(-1, S.vy + 22 * dt * 0.9)); S.qi -= 1.5 * dt; if (S.qi <= 1) S.fly = false; }   // บินกับตัวเบาไม่ทำงานพร้อมกัน
 if (S.light) {
   if (S.qi <= 0) S.light = false;
   else S.vy = Math.max(-1.2, S.vy + 12 * dt);      // ลอยลงช้าๆ
