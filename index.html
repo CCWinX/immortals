@@ -489,10 +489,12 @@ if (!runtimeScene.__xx) {
     for (const [px, pz, pr] of ponds) { const dp = Math.hypot(x - px, z - pz) / pr; if (dp < 1.3) y += (-3 - y) * (1 - smooth(0.55, 1.3, dp)); }
     return y;
   }
-  const gh = (x, z) => Math.max(H(x, z), WL - 1.1);   // พื้นที่ตัวละครยืน (ในน้ำลึกจะลอยตัวระดับอก)
+  let DIVE = false;                                // โหมดดำน้ำ
+  const gh = (x, z) => DIVE ? H(x, z) : Math.max(H(x, z), WL - 1.1);   // พื้นที่ตัวละครยืน (ในน้ำลึกจะลอยตัวระดับอก)
   const wet = (x, z) => { const h = H(x, z); return h < WL - 1 ? 0.5 : h < WL + 0.2 ? 0.7 : 1; };   // ตัวคูณความเร็ว: ว่าย / ลุยน้ำ / บนบก
   let GY = 0;
   const addT = (geo, c, x, y, z, p, g) => add(geo, c, x, y + GY, z, p, g);   // วางวัตถุบนพื้นภูมิประเทศ
+  const addS = (geo, c, x, y, z, p, g) => { const m = addT(geo, c, x, y, z, p, g); m.userData.si = solids.length; return m; };   // เหมือน addT แต่จำว่าเป็นชิ้นส่วนของต้นไม้/หินลำดับที่เท่าไร
   const solids = []; // สิ่งที่เดินชน [x, z, รัศมี, (ความสูง)]
   const nearW = (x, z) => Math.abs(x - riverX(z)) < 10 || ponds.some(([px, pz, pr]) => Math.hypot(x - px, z - pz) < pr * 1.3 + 1);
   function spot() {
@@ -504,43 +506,43 @@ if (!runtimeScene.__xx) {
   }
   for (let i = 0; i < 700; i++) {                   // ต้นสนและต้นท้อ
     const [x, z] = spot(), h = rand(3, 6);
-    addT(cyl(0.2, 0.4, h), 0x5a3d2e, x, h / 2, z);
+    addS(cyl(0.2, 0.4, h), 0x5a3d2e, x, h / 2, z);
     if (i % 3 === 0) {
       for (let j = 0; j < 4; j++)
-        addT(ball(rand(1, 1.6)), 0xf4a6c0, x + rand(-1.2, 1.2), h + rand(-0.3, 1), z + rand(-1.2, 1.2));
+        addS(ball(rand(1, 1.6)), 0xf4a6c0, x + rand(-1.2, 1.2), h + rand(-0.3, 1), z + rand(-1.2, 1.2));
     } else {
       for (let j = 0; j < 3; j++)
-        addT(new THREE.ConeGeometry(2.2 - j * 0.5, 1.8, 8), 0x2f6f5a, x, h - 0.5 + j * 1.1, z);
+        addS(new THREE.ConeGeometry(2.2 - j * 0.5, 1.8, 8), 0x2f6f5a, x, h - 0.5 + j * 1.1, z);
     }
     solids.push([x, z, 0.5, 0, "t"]);
   }
   for (let i = 0; i < 260; i++) {                   // ต้นสนสูง
     const [x, z] = spot(), h = rand(6, 10);
-    addT(cyl(0.25, 0.45, h * 0.45), 0x4a3426, x, h * 0.22, z);
-    for (let j = 0; j < 5; j++) addT(new THREE.ConeGeometry(2.6 - j * 0.45, 2.4, 7), 0x245a4a, x, 2.8 + j * h * 0.15, z);
+    addS(cyl(0.25, 0.45, h * 0.45), 0x4a3426, x, h * 0.22, z);
+    for (let j = 0; j < 5; j++) addS(new THREE.ConeGeometry(2.6 - j * 0.45, 2.4, 7), 0x245a4a, x, 2.8 + j * h * 0.15, z);
     solids.push([x, z, 0.55, 0, "t"]);
   }
   for (let i = 0; i < 180; i++) {                   // เมเปิล (เปลี่ยนสีตามฤดู)
     const [x, z] = spot(), h = rand(3, 5);
-    addT(cyl(0.22, 0.38, h), 0x6a4a35, x, h / 2, z);
-    for (let j = 0; j < 3; j++) addT(ball(rand(1.3, 2)), 0xd9702b, x + rand(-0.9, 0.9), h + rand(0, 1), z + rand(-0.9, 0.9));
+    addS(cyl(0.22, 0.38, h), 0x6a4a35, x, h / 2, z);
+    for (let j = 0; j < 3; j++) addS(ball(rand(1.3, 2)), 0xd9702b, x + rand(-0.9, 0.9), h + rand(0, 1), z + rand(-0.9, 0.9));
     solids.push([x, z, 0.5, 0, "t"]);
   }
   for (let i = 0; i < 50; i++) {                    // ต้นหลิวริมน้ำ
     const z = rand(-185, 185), x = riverX(z) + (i % 2 ? 1 : -1) * rand(10, 13);
     if (Math.abs(x) > 180 || H(x, z) < 0.2 || H(x, z) > 30) continue;
     GY = H(x, z);
-    addT(cyl(0.2, 0.35, 3.5), 0x5a4a35, x, 1.75, z);
-    addT(ball(2), 0x7fae6a, x, 4.2, z);
-    for (let j = 0; j < 6; j++) { const q = j * 1.05; addT(cyl(0.05, 0.15, 2.5, 5), 0x7fae6a, x + Math.cos(q) * 1.6, 3, z + Math.sin(q) * 1.6); }
+    addS(cyl(0.2, 0.35, 3.5), 0x5a4a35, x, 1.75, z);
+    addS(ball(2), 0x7fae6a, x, 4.2, z);
+    for (let j = 0; j < 6; j++) { const q = j * 1.05; addS(cyl(0.05, 0.15, 2.5, 5), 0x7fae6a, x + Math.cos(q) * 1.6, 3, z + Math.sin(q) * 1.6); }
     solids.push([x, z, 0.5, 0, "t"]);
   }
   for (let i = 0; i < 170; i++) {                   // กอไผ่
     const [x, z] = spot();
     for (let j = 0; j < 5; j++) {
       const h = rand(5, 9), bx = x + rand(-0.8, 0.8), bz = z + rand(-0.8, 0.8);
-      addT(cyl(0.08, 0.1, h, 6), 0x8fbf5f, bx, h / 2, bz);
-      addT(ball(0.5), 0x6fae5a, bx, h, bz).scale.y = 0.4;
+      addS(cyl(0.08, 0.1, h, 6), 0x8fbf5f, bx, h / 2, bz);
+      addS(ball(0.5), 0x6fae5a, bx, h, bz).scale.y = 0.4;
     }
     solids.push([x, z, 0.9, 0, "b"]);
   }
@@ -556,7 +558,7 @@ if (!runtimeScene.__xx) {
   }
   for (let i = 0; i < 110; i++) {                  // โขดหิน
     const [x, z] = spot(), r = rand(0.5, 1.5);
-    addT(ball(r), 0x7d8a86, x, r * 0.4, z).scale.y = 0.7;
+    addS(ball(r), 0x7d8a86, x, r * 0.4, z).scale.y = 0.7;
     solids.push([x, z, r * 0.8, 0, "r"]);
   }
   for (const s of [-1, 1]) {                       // ซุ้มประตูสำนัก
@@ -577,21 +579,22 @@ if (!runtimeScene.__xx) {
   }
   window.XXPOI = { "สำนัก": [0, -8], "แม่น้ำ": [riverX(0) - 12, 0], "ทะเลสาบ": [-45, -18], "ภูเขา": [mts[0][0], mts[0][1]] };
   // รวมป่าเป็นก้อนเดียวต่อสี เพื่อให้ลื่นขึ้น
-  const groups = {};
+  const groups = {}, owners = {}, TREEPOS = new Map();
   for (const m of scene.children.filter((o) => o.isMesh)) {
     m.updateMatrix();
     const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
     g.applyMatrix4(m.matrix);
-    (groups[m.material.color.getHex()] ||= []).push(g.attributes.position.array);
+    (groups[m.material.color.getHex()] ||= []).push(g.attributes.position.array); (owners[m.material.color.getHex()] ||= []).push(m.userData.si);
     m.geometry.dispose();
   }
   scene.children = scene.children.filter((o) => !o.isMesh);
   for (const color in groups) {
     const all = new Float32Array(groups[color].reduce((n, a) => n + a.length, 0));
     let at = 0;
-    for (const a of groups[color]) { all.set(a, at); at += a.length; }
+    const offs = []; groups[color].forEach((a, k) => { all.set(a, at); offs.push([at, at + a.length, owners[color][k]]); at += a.length; });
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(all, 3));
+    offs.forEach(([a0, a1, si]) => { if (si !== undefined) { if (!TREEPOS.has(si)) TREEPOS.set(si, []); TREEPOS.get(si).push([g, a0, a1]); } });
     g.computeVertexNormals();
     scene.add(new THREE.Mesh(g, SEASC[color] ? (SEASM[color] = new THREE.MeshLambertMaterial({ color: Number(color) })) : mat(Number(color))));
   }
@@ -1139,7 +1142,7 @@ if (!runtimeScene.__xx) {
   try { const d = JSON.parse(localStorage.getItem(KEY) || "null");
     if (d) { (d.red || []).forEach((c) => XX.red.add(c)); if (d.eq) for (const s in eq) if (EQ[d.eq[s]]) eq[s] = d.eq[s]; if (Array.isArray(d.own)) own = d.own.filter((i) => EQ[i]); S.big = d.big; S.sub = d.sub; S.xp = d.xp; S.fire = d.fire; S.root = d.root; S.tal = d.tal; S.path = d.path; d.got.forEach((v, i) => got[i] = v); bagText(); S.hp = S.qi = S.sta = maxV(); } } catch (e) {}
   setTimeout(() => { if (S.path === undefined) rollFate(); }, 400);
-  const saveNow = () => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got, sv: window.SV || null, red: [...XX.red], eq, own })); } catch (e) {} };
+  const saveNow = () => { try { localStorage.setItem(KEY, JSON.stringify({ big: S.big, sub: S.sub, xp: S.xp, fire: S.fire, root: S.root, tal: S.tal, path: S.path, got, sv: window.SV || null, hub: window.HUBDATA || null, red: [...XX.red], eq, own })); } catch (e) {} };
   setInterval(saveNow, 2000);
   XX.game = { saveNow, state: () => ({ eq, own }), give: (k, n) => {
     if (k >= 100) { for (let i = 0; i < Math.min(n, 99); i++) own.push(k - 100); syncInv(); if (modal && modal.dataset.inv) invRender(); }
@@ -1704,7 +1707,8 @@ if (!runtimeScene.__xx) {
   window.XXH = H; window.XXGH = gh;
 
   // ---------- เอาชีวิตรอด: หิว กระหาย เก็บทรัพยากร คราฟ ก่อไฟ ย่างเนื้อ ฟ้าผ่า ----------
-  const SV = window.SV = { food: 100, water: 100, wood: 0, stone: 0, cooked: 0, prime: 0, axe: 0, pick: 0 };
+  const SV = window.SV = { food: 100, water: 100, wood: 0, stone: 0, cooked: 0, prime: 0, axe: 0, pick: 0, rod: 0, coat: 0, hide: 0, fish: 0, cfish: 0, cold: 0, heat: 0, air: 100 };
+  let AMB = 20, wetT = 0;
   try { const d0 = JSON.parse(localStorage.getItem("xx-save") || "null"); if (d0 && d0.sv) for (const k in SV) if (typeof d0.sv[k] === "number" && isFinite(d0.sv[k])) SV[k] = d0.sv[k]; } catch (e) {}
   const DEB = S.deb = {}; S.strT = 0;
   const dummy = (x, y, z) => ({ position: new THREE.Vector3(x, y, z) });
@@ -1713,17 +1717,31 @@ if (!runtimeScene.__xx) {
     const a = [];
     if (DEB.shock) a.push("⚡ช็อก " + Math.ceil(DEB.shock) + "s"); if (DEB.poison) a.push("🤢ท้องเสีย " + Math.ceil(DEB.poison) + "s");
     if (S.strT > 0) a.push("💪กำลังกาย " + Math.ceil(S.strT) + "s"); if (SV.food < 20) a.push("😩หิว"); if (SV.water < 20) a.push("🥵กระหาย");
-    return `<div style="margin-top:5px;font-size:12px">🍖 ${Math.floor(SV.food)} 💧 ${Math.floor(SV.water)} · 🪵${SV.wood} 🪨${SV.stone} 🍗${SV.cooked + SV.prime}</div>` + (a.length ? `<div style="font-size:11px">${a.join(" · ")}</div>` : "");
+    if (SV.cold > 50) a.push("🥶หนาว"); if (SV.heat > 60) a.push("🔥ร้อนจัด"); if (SV.air < 100) a.push("🫁ลม " + Math.floor(SV.air));
+    return `<div style="margin-top:5px;font-size:12px">🍖 ${Math.floor(SV.food)} 💧 ${Math.floor(SV.water)} 🌡${Math.round(AMB)}° · 🪵${SV.wood} 🪨${SV.stone} 🍗${SV.cooked + SV.prime} 🐟${SV.fish + SV.cfish}${SV.coat ? " 🧥" : ""}</div>` + (a.length ? `<div style="font-size:11px">${a.join(" · ")}</div>` : "");
   };
   const dep = new Map();                            // ต้นไม้/หินที่ถูกตีแล้ว: index -> { h: ครั้งที่ตี, until: เวลาที่เก็บได้อีก }
   const oh = S.onHit;
   S.onHit = (w) => { oh(w); try { harvest(w); hunt(w); } catch (e) { window.__xxErr && window.__xxErr(e); } };
+  const felled = new Map();                         // ต้นไม้/หินที่หายไปแล้ว รอเกิดใหม่
+  function fell(i, until) {
+    const q = solids[i], parts = TREEPOS.get(i) || [], saved = [];
+    for (const [g, a, b] of parts) { const arr = g.attributes.position.array; saved.push(arr.slice(a, b)); arr.fill(0, a, b); g.attributes.position.needsUpdate = true; }
+    q[3] = -1;
+    let stump = null;
+    if (q[4] !== "r") { stump = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 0.5, 7), new THREE.MeshLambertMaterial({ color: 0x5a3d2e })); stump.position.set(q[0], H(q[0], q[1]) + 0.25, q[1]); scene.add(stump); }
+    felled.set(i, { saved, parts, until, stump });
+  }
+  function regrow(i) {
+    const f = felled.get(i); f.parts.forEach(([g, a], k) => { g.attributes.position.array.set(f.saved[k], a); g.attributes.position.needsUpdate = true; });
+    solids[i][3] = 0; if (f.stump) scene.remove(f.stump); felled.delete(i);
+  }
   function harvest(w) {                             // ต่อยต้นไม้ / ขุดหิน
     if (w === 2 || w === 4 || player.position.y > 3) return;
     const a = player.rotation.y, px = player.position.x, pz = player.position.z, now = performance.now() / 1000, range = 3.4 * Math.max(0.6, player.scale.x);
     let best = -1, bd = range;
     for (let i = 0; i < solids.length; i++) {
-      const q = solids[i]; if (!q[4]) continue;
+      const q = solids[i]; if (!q[4] || felled.has(i)) continue;
       const dx = q[0] - px, dz = q[1] - pz, dd = Math.hypot(dx, dz), d = dd - q[2];
       if (d > bd || d < -1 || (dx * Math.sin(a) + dz * Math.cos(a)) / (dd || 1) < 0.5) continue;
       best = i; bd = d;
@@ -1734,7 +1752,7 @@ if (!runtimeScene.__xx) {
     const need = rock ? (SV.pick ? 3 : 5) : (SV.axe ? 2 : 4);
     st.h++; S.sta = Math.max(0, S.sta - 2); tone(rock ? 320 : 170, 110, 0.1, "square", 0.08);
     if (st.h >= need) {
-      st.h = 0; st.until = now + 150; const n = rock ? (SV.pick ? 3 : 2) : (SV.axe ? 3 : 2);
+      st.h = 0; fell(best, now + 150); window.HUBEV && HUBEV("gather"); const n = rock ? (SV.pick ? 3 : 2) : (SV.axe ? 3 : 2);
       if (rock) SV.stone += n; else SV.wood += n; gain(2); tone(500, 800, 0.15, "triangle");
       num(at, (rock ? "+หิน " : "+ไม้ ") + n, "#fde68a", true);
     } else num(at, st.h + "/" + need, "#ffffff", true);
@@ -1751,8 +1769,8 @@ if (!runtimeScene.__xx) {
       c.hp = (c.hp ?? (c.kind === "duck" ? 2 : 3)) - dm; c.dir = Math.atan2(-dx, -dz); c.fl = 3;
       num(at, "-" + dm * 10, "#fca5a5", true);
       if (c.hp <= 0) {
-        c.dead = true; c.respawn = 90; c.hideT = 1.5; c.g.rotation.z = Math.PI / 2; c.g.position.y += 0.3;
-        const n = c.kind === "duck" ? 1 : 2; got[1] += n; bagText(); gain(8); num(at, "+เนื้อ " + n, "#fde68a", true);
+        c.dead = true; window.HUBEV && HUBEV("hunt"); c.respawn = 90; c.hideT = 1.5; c.g.rotation.z = Math.PI / 2; c.g.position.y += 0.3;
+        const n = c.kind === "duck" ? 1 : 2; got[1] += n; if (c.kind !== "duck") SV.hide++; bagText(); gain(8); num(at, "+เนื้อ " + n, "#fde68a", true);
       }
     }
   }
@@ -1790,31 +1808,46 @@ if (!runtimeScene.__xx) {
     tap(mgPart(p, "left:90px;top:130px;width:110px;height:54px;border-radius:14px", "ถู!"), () => { v += 11; tone(200 + v * 4, 150, 0.05, "square", 0.05); });
     tap(mgPart(p, "right:8px;bottom:8px;width:60px;height:30px;border-radius:8px", "เลิก"), () => end(false));
   }
-  function grill(f) {                               // มินิเกมย่างเนื้อ: กดตอนแถบอยู่ในช่องเขียว
-    if (got[1] < 1) return hint("ไม่มีเนื้อดิบ");
-    const p = mgOpen("ย่างเนื้อ\nกด 'ยกออก!' ตอนแถบอยู่ช่องเขียว (เหลือง = พอใช้)"), bar = mgPart(p, "left:20px;top:84px;width:250px;height:30px;border-radius:8px");
+  function grill(f, kind) {                         // มินิเกมย่าง: กดตอนแถบอยู่ในช่องเขียว
+    const isF = kind === "fish";
+    if ((isF ? SV.fish : got[1]) < 1) return hint(isF ? "ไม่มีปลาดิบ" : "ไม่มีเนื้อดิบ");
+    const p = mgOpen("ย่าง" + (isF ? "ปลา" : "เนื้อ") + "\nกด 'ยกออก!' ตอนแถบอยู่ช่องเขียว (เหลือง = พอใช้)"), bar = mgPart(p, "left:20px;top:84px;width:250px;height:30px;border-radius:8px");
     mgPart(bar, "left:82px;top:0;width:90px;height:26px;border:0;border-radius:4px;background:#facc15");
     mgPart(bar, "left:100px;top:0;width:54px;height:26px;border:0;border-radius:4px;background:#4ade80");
     const mark = mgPart(bar, "top:-6px;width:6px;height:38px;border:0;border-radius:3px;background:#fff");
     let x = 0, tt = 0, done = false; const spd = 3 + Math.min(2, S.big * 0.2);
     const end = (msg) => { if (done) return; done = true; MG = null; S.busy = false; p.remove(); hint(msg); };
+    const use = () => { if (isF) SV.fish--; else { got[1]--; bagText(); } };
     MG = { run: (dt) => { tt += dt; x = (Math.sin(tt * spd) + 1) * 122; mark.style.left = x + "px"; } };
     tap(mgPart(p, "left:90px;top:135px;width:110px;height:50px;border-radius:12px", "ยกออก!"), () => {
-      if (x >= 100 && x <= 152) { got[1]--; SV.prime++; gain(6); bagText(); tone(700, 1100, 0.2, "triangle"); end("🍖 ย่างได้พอดี! หอมกรุ่น"); }
-      else if (x >= 82 && x <= 172) { got[1]--; SV.cooked++; gain(3); bagText(); end("🍗 สุกพอใช้"); }
-      else if (x < 82) end("🥩 ยังดิบอยู่ ลองใหม่");
-      else { got[1]--; bagText(); end("🔥 ไหม้เกรียม เสียเนื้อไป 1 ชิ้น"); }
+      if (x >= 100 && x <= 152) { use(); if (isF) SV.cfish++; else SV.prime++; gain(6); window.HUBEV && HUBEV("cook"); tone(700, 1100, 0.2, "triangle"); end("🍖 ย่างได้พอดี! หอมกรุ่น"); }
+      else if (x >= 82 && x <= 172) { use(); if (isF) SV.cfish++; else SV.cooked++; gain(3); window.HUBEV && HUBEV("cook"); end("🍗 สุกพอใช้"); }
+      else if (x < 82) end("ยังดิบอยู่ ลองใหม่");
+      else { use(); end("🔥 ไหม้เกรียม เสียของไป 1 ชิ้น"); }
     });
     tap(mgPart(p, "right:8px;bottom:8px;width:60px;height:30px;border-radius:8px", "เลิก"), () => end("เลิกย่าง"));
+  }
+  function fish() {                                 // มินิเกมตกปลา: รอปลากินเบ็ดแล้วดึงให้ทัน
+    if (!SV.rod) return hint("ต้องมีคันเบ็ด (คราฟจากไม้ 3 หิน 1)");
+    const p = mgOpen("ตกปลา\nรอปลากินเบ็ด แล้วกด 'ดึง!' ให้ทัน"), msg = mgPart(p, "left:0;top:78px;width:100%;height:auto;border:0;background:none;border-radius:0;font-size:18px", "🎣 รอปลา...");
+    let t = 0, win = 0, done = false; const bite = 2 + Math.random() * 4;
+    const end = (m) => { if (done) return; done = true; MG = null; S.busy = false; p.remove(); hint(m); };
+    MG = { run: (dt) => { t += dt; if (!win && t > bite) { win = 1.1; msg.textContent = "❗ ปลากินเบ็ด! ดึง!"; tone(900, 1200, 0.1); } else if (win > 0 && (win -= dt) <= 0) end("ปลาหลุดไปแล้ว"); } };
+    tap(mgPart(p, "left:90px;top:135px;width:110px;height:50px;border-radius:12px", "ดึง!"), () => {
+      if (win > 0) { SV.fish++; gain(4); window.HUBEV && HUBEV("fish"); tone(600, 1000, 0.2, "triangle"); end("🐟 ได้ปลา 1 ตัว!"); } else if (t < bite) end("ดึงเร็วเกินไป ปลาตกใจหนีไป");
+    });
+    tap(mgPart(p, "right:8px;bottom:8px;width:60px;height:30px;border-radius:8px", "เลิก"), () => end("เก็บคันเบ็ด"));
   }
   // ----- กิน / ดื่ม / คราฟ -----
   function eat(kind) {
     const low = S.big < 4;                          // ต่ำกว่าขั้น 4: เนื้อเพิ่มพลังกายได้ ขั้น 4 ขึ้นไปได้แค่ความอิ่ม
     if (kind === "raw") { if (got[1] < 1) return; got[1]--; bagText(); SV.food += 12; if (Math.random() < 0.45) { DEB.poison = 40; hint("🤢 กินเนื้อดิบ ท้องเสีย!"); } }
     else if (kind === "cooked") { if (SV.cooked < 1) return; SV.cooked--; SV.food += 25; if (low) { S.sta += 20; S.strT = Math.max(S.strT, 90); } }
-    else { if (SV.prime < 1) return; SV.prime--; SV.food += 35; if (low) { S.sta += 40; S.strT = Math.max(S.strT, 240); gain(3); } }
+    else if (kind === "prime") { if (SV.prime < 1) return; SV.prime--; SV.food += 35; if (low) { S.sta += 40; S.strT = Math.max(S.strT, 240); gain(3); } }
+    else if (kind === "cfish") { if (SV.cfish < 1) return; SV.cfish--; SV.food += 22; }
+    else { if (SV.fish < 1) return; SV.fish--; SV.food += 10; if (Math.random() < 0.3) { DEB.poison = 30; hint("🤢 กินปลาดิบ ท้องเสีย!"); } }
     SV.food = Math.min(100, SV.food); tone(300, 500, 0.2, "triangle");
-    hint(kind !== "raw" && low ? "💪 พลังกายเพิ่มขึ้น!" : "😋 อิ่มขึ้น");
+    hint((kind === "prime" || kind === "cooked") && low ? "💪 พลังกายเพิ่มขึ้น!" : "😋 อิ่มขึ้น");
   }
   function drink() {
     const p = player.position; SV.water = Math.min(100, SV.water + 30); tone(500, 300, 0.2, "sine", 0.1); hint("💧 ดื่มน้ำ");
@@ -1827,6 +1860,8 @@ if (!runtimeScene.__xx) {
       ["🪓 ขวานหิน (ไม้ 2 หิน 3) ตัดไม้เร็วขึ้น", { wood: 2, stone: 3 }, () => SV.axe, () => SV.axe = 1],
       ["⛏ ที่ขุดหิน (ไม้ 2 หิน 4) ขุดหินเร็วและได้เยอะ", { wood: 2, stone: 4 }, () => SV.pick, () => SV.pick = 1],
       ["🔥 กองไฟ (ไม้ 4 หิน 2) วางตรงหน้า แล้วไปจุด", { wood: 4, stone: 2 }, () => 0, null],
+      ["🎣 คันเบ็ด (ไม้ 3 หิน 1) ตกปลาริมน้ำ", { wood: 3, stone: 1 }, () => SV.rod, () => SV.rod = 1],
+      ["🧥 เสื้อหนังสัตว์ (หนัง 3) กันหนาวลดครึ่ง", { hide: 3 }, () => SV.coat, () => SV.coat = 1],
     ];
     const items = R.map(([t, c, has, done], i) => [(has() ? "✔ " : can(c) ? "" : "✖ ") + t, () => {
       if (has()) return hint("มีแล้ว"); if (!can(c)) return hint("วัตถุดิบไม่พอ");
@@ -1834,8 +1869,8 @@ if (!runtimeScene.__xx) {
       pay(c); tone(600, 900, 0.15, "triangle"); openCraft();
     }]);
     items.push(["🌿 ยาถอนพิษ (สมุนไพร 1) ล้างดีบัฟทั้งหมด", () => { if (got[0] < 1) return hint("ต้องมีสมุนไพร 1"); got[0]--; bagText(); for (const k in DEB) delete DEB[k]; hint("✨ ล้างดีบัฟแล้ว"); openCraft(); }]);
-    items.push([`🍖 กินเนื้อย่างพอดี (มี ${SV.prime})`, () => { eat("prime"); openCraft(); }], [`🍗 กินเนื้อย่างสุกพอใช้ (มี ${SV.cooked})`, () => { eat("cooked"); openCraft(); }], [`🥩 กินเนื้อดิบ (มี ${got[1]}) เสี่ยงท้องเสีย`, () => { eat("raw"); openCraft(); }]);
-    menu(`🎒 ไม้ ${SV.wood}  หิน ${SV.stone}  อิ่ม ${Math.floor(SV.food)}  น้ำ ${Math.floor(SV.water)}\n${S.big < 4 ? "เนื้อย่างเพิ่มพลังกายได้ (ต่ำกว่าขั้น 4)" : "ขั้น 4 ขึ้นไป: เนื้อให้แค่ความอิ่ม ไม่เพิ่มพลังกาย"}\nย่างเนื้อ: ยืนใกล้กองไฟที่ติดแล้ว แล้วกดปุ่มกลางจอ`, items);
+    items.push([`🍖 กินเนื้อย่างพอดี (มี ${SV.prime})`, () => { eat("prime"); openCraft(); }], [`🍗 กินเนื้อย่างสุกพอใช้ (มี ${SV.cooked})`, () => { eat("cooked"); openCraft(); }], [`🥩 กินเนื้อดิบ (มี ${got[1]}) เสี่ยงท้องเสีย`, () => { eat("raw"); openCraft(); }], [`🐟 กินปลาย่าง (มี ${SV.cfish})`, () => { eat("cfish"); openCraft(); }], [`🐠 กินปลาดิบ (มี ${SV.fish}) เสี่ยงท้องเสีย`, () => { eat("fish"); openCraft(); }]);
+    menu(`🎒 ไม้ ${SV.wood}  หิน ${SV.stone}  หนัง ${SV.hide}  อิ่ม ${Math.floor(SV.food)}  น้ำ ${Math.floor(SV.water)}\n${S.big < 4 ? "เนื้อย่างเพิ่มพลังกายได้ (ต่ำกว่าขั้น 4)" : "ขั้น 4 ขึ้นไป: เนื้อให้แค่ความอิ่ม ไม่เพิ่มพลังกาย"}\nย่างเนื้อ: ยืนใกล้กองไฟที่ติดแล้ว แล้วกดปุ่มกลางจอ`, items);
   }
   const cookBtn = ui("🍖 คราฟ", "left:10px;top:292px;width:66px;height:52px;border-radius:12px");
   tap(cookBtn, openCraft);
@@ -1844,6 +1879,12 @@ if (!runtimeScene.__xx) {
   let actFn = null, actTxt = "";
   tap(act, () => { if (actFn) actFn(); });
   window.addEventListener("keydown", (e) => { if (e.code === "KeyG" && !e.repeat && actFn) actFn(); });
+  const act2 = ui("", "left:50%;top:74%;transform:translateX(-50%);min-width:130px;height:44px;border-radius:22px;padding:0 14px;display:none");
+  let act2Fn = null, act2Txt = "";
+  tap(act2, () => { if (act2Fn) act2Fn(); });
+  const diveBtn = ui("", "left:calc(50% + 80px);top:66%;width:70px;height:48px;border-radius:24px;font-size:12px;display:none");
+  let diveTxt = "";
+  tap(diveBtn, () => { if (!DIVE) { DIVE = true; S.vy = -1; } else S.rise = true; });
   // ----- ฟ้าผ่า -----
   const boltM = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfff6a0, fog: false }));
   boltM.frustumCulled = false; boltM.visible = false; scene.add(boltM);
@@ -1869,7 +1910,25 @@ if (!runtimeScene.__xx) {
     DEB.shock = 25 + Math.random() * 15; num(dummy(px, p.y + 2.2, pz), "⚡-" + Math.round(dmg), "#fde047", true); hint("⚡ โดนฟ้าผ่า! ช็อกไฟฟ้า (ไม่ถึงตาย)");
   };
   function survUpdate(dt) {
+    window.HUBEV && HUBEV("play", dt); window.HUBAPPLY && HUBAPPLY(dt);
     const k = S.big >= 4 ? 0.25 : 1, hot = ENV.season === 1 ? 0.03 : 0;       // ขั้น 4 ขึ้นไปหิวกระหายช้าลงมาก
+    const pp = player.position, hh = H(pp.x, pp.z), deep = hh < WL - 1.1;
+    // ดำน้ำและลมหายใจ
+    if (DIVE && !deep && !S.rise) DIVE = false;
+    if (S.rise) { S.vy = 0; pp.y += 5 * dt; if (pp.y >= WL - 1.1 || !DIVE) { S.rise = false; DIVE = false; } }
+    if (pp.y + 1.6 * player.scale.x < WL) { SV.air = Math.max(0, SV.air - 8 * dt); if (SV.air <= 0) { S.hp = Math.max(5, S.hp - 6 * dt); if (DIVE) S.rise = true; } } else SV.air = Math.min(100, SV.air + 30 * dt);
+    // อุณหภูมิ: ฤดู เวลา อากาศ ความสูง น้ำ ไฟ
+    const ck = clockNow(), rs = S.big >= 4 ? 0.3 : 1, inW = hh < WL + 0.1, nf0 = nearFire();
+    let amb = [18, 30, 14, -2][ck.s] + Math.cos((ck.h - 14) / 24 * 6.283) * 5 + ({ rain: -3, storm: -4, snow: -4, fog: -1, cloudy: -1, clear: 1 }[ENV.w] || 0) - Math.max(0, hh) * 0.12;
+    if (inW || ENV.k[1] + ENV.k[2] > 0.5) wetT = 40; else wetT = Math.max(0, wetT - dt);
+    if (wetT > 0) amb -= 4; if (inW) amb -= 2;
+    if (nf0 && nf0.lit && Math.hypot(nf0.x - pp.x, nf0.z - pp.z) < 5) amb += 22;
+    AMB = amb;
+    SV.cold = Math.max(0, Math.min(100, SV.cold + (amb < 5 ? (5 - amb) * 0.07 * (SV.coat ? 0.5 : 1) * rs : -3) * dt));
+    SV.heat = Math.max(0, Math.min(100, SV.heat + (amb > 32 ? (amb - 32) * 0.25 * rs : -(inW ? 8 : 2.5)) * dt));
+    if (SV.cold > 50) S.sta -= 1.5 * dt; if (SV.cold > 85) S.hp = Math.max(8, S.hp - 0.6 * dt);
+    if (SV.heat > 60) { S.sta -= 2 * dt; SV.water = Math.max(0, SV.water - 0.1 * dt); } if (SV.heat > 90) S.hp = Math.max(8, S.hp - 0.5 * dt);
+    const nowS = performance.now() / 1000; for (const [i, f] of felled) if (f.until <= nowS) regrow(i);
     SV.food = Math.max(0, SV.food - dt * (0.06 + (S.run ? 0.04 : 0)) * k);
     SV.water = Math.max(0, SV.water - dt * (0.09 + (S.run ? 0.05 : 0) + hot + (DEB.poison ? 0.1 : 0)) * k);
     if (SV.food < 20) S.sta -= 1.5 * dt;
@@ -1893,17 +1952,19 @@ if (!runtimeScene.__xx) {
       }
     }
     if (MG) MG.run(dt);
-    let label = "", fn = null;                      // ปุ่มกลางจอเปลี่ยนตามสิ่งที่อยู่ใกล้
+    const a = [];                                   // ปุ่มกลางจอเปลี่ยนตามสิ่งที่อยู่ใกล้ (แสดงสูงสุด 2 ปุ่ม)
     if (!S.busy && !MG) {
-      const f = nearFire();
-      if (f && f.lit && got[1] > 0) { label = "🍖 ย่างเนื้อ"; fn = () => grill(f); }
-      else if (f && !f.lit) { label = "🔥 จุดไฟ"; fn = () => light(f); }
-      else if (f && f.lit && SV.wood > 0 && f.t < 200) { label = "🪵 เติมฟืน"; fn = () => { SV.wood--; f.t += 120; tone(300, 500, 0.15); }; }
-      else if (nearDrink()) { label = "💧 ดื่มน้ำ"; fn = drink; }
-      else if ((SV.prime + SV.cooked) > 0 && SV.food < 70) { label = "🍖 กินเนื้อย่าง"; fn = () => eat(SV.prime > 0 ? "prime" : "cooked"); }
+      const f = nf0, nd = nearDrink();
+      if (f && !f.lit) a.push(["🔥 จุดไฟ", () => light(f)]);
+      if (f && f.lit) { if (got[1] > 0) a.push(["🍖 ย่างเนื้อ", () => grill(f, "meat")]); if (SV.fish > 0) a.push(["🐟 ย่างปลา", () => grill(f, "fish")]); if (SV.wood > 0 && f.t < 200) a.push(["🪵 เติมฟืน", () => { SV.wood--; f.t += 120; tone(300, 500, 0.15); }]); }
+      if (nd && !DIVE) { a.push(["💧 ดื่มน้ำ", drink]); if (SV.rod) a.push(["🎣 ตกปลา", fish]); }
+      if (SV.food < 70 && SV.prime + SV.cooked + SV.cfish > 0) a.push(["🍖 กินอาหารย่าง", () => eat(SV.prime > 0 ? "prime" : SV.cooked > 0 ? "cooked" : "cfish")]);
     }
-    actFn = fn;
-    if (label !== actTxt) { actTxt = label; act.textContent = label; act.style.display = label ? "flex" : "none"; }
+    actFn = a[0] ? a[0][1] : null; act2Fn = a[1] ? a[1][1] : null;
+    const l1 = a[0] ? a[0][0] : "", l2 = a[1] ? a[1][0] : "", dl = !MG && !S.busy && (DIVE || deep) ? (DIVE ? "ขึ้นผิวน้ำ" : "ดำน้ำ") : "";
+    if (l1 !== actTxt) { actTxt = l1; act.textContent = l1; act.style.display = l1 ? "flex" : "none"; }
+    if (l2 !== act2Txt) { act2Txt = l2; act2.textContent = l2; act2.style.display = l2 ? "flex" : "none"; }
+    if (dl !== diveTxt) { diveTxt = dl; diveBtn.textContent = dl; diveBtn.style.display = dl ? "flex" : "none"; }
   }
 
   // ---------- เวลา ฤดูกาล สภาพอากาศ ท้องฟ้า เสียงบรรยากาศ ----------
@@ -2045,7 +2106,7 @@ if (!runtimeScene.__xx) {
     }
   }
 
-  runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0, env: envUpdate, wet, H, gh, WL };
+  runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0, env: envUpdate, wet, H, gh, WL, dive: () => DIVE };
 }
 
 // ---------- อัปเดตทุกเฟรม ----------
@@ -2065,7 +2126,7 @@ if (S.busy) { ix = iz = 0; S.jump = S.dashReq = S.crouchReq = false; }
 const len = Math.hypot(ix, iz);
 if (len > 1) { ix /= len; iz /= len; }
 const sin = Math.sin(S.yaw), cos = Math.cos(S.yaw);
-const speed = (S.run ? 9 : 4) * (p.y < 0.3 ? G.wet(p.x, p.z) : 1) * (S.deb && S.deb.shock > 0 ? 0.7 : 1) * (S.strT > 0 ? 1.12 : 1) * Math.pow(Math.max(0.3, Math.min(4, G.player.scale.x)), 0.5);
+const speed = (S.run ? 9 : 4) * (p.y < 0.3 ? G.wet(p.x, p.z) : 1) * (S.deb && S.deb.shock > 0 ? 0.7 : 1) * (S.strT > 0 ? 1.12 : 1) * (window.SV && SV.cold > 50 ? 0.9 : 1) * Math.pow(Math.max(0.3, Math.min(4, G.player.scale.x)), 0.5);
 const mx = -sin * iz + cos * ix, mz = -cos * iz - sin * ix;
 S.cool = Math.max(0, S.cool - dt);
 S.dash = Math.max(0, S.dash - dt);
@@ -2112,7 +2173,7 @@ if (S.jump) {                                      // กระโดด 2 ค�
   else if (S.jumps === 2 && S.qi >= 10) { S.light = true; S.vy = 7; S.qi -= 10; }
 }                  // กระโดด
 S.jump = false;
-S.vy -= 22 * dt;
+S.vy -= (G.dive() ? 5 : 22) * dt; if (G.dive()) S.vy = Math.max(S.vy, -3);
 if (S.fly && S.big >= 3) { S.light = false; S.vy = Math.min(14, Math.max(-1, S.vy + 22 * dt * 0.9)); S.qi -= 1.5 * dt; if (S.qi <= 1) S.fly = false; }   // บินกับตัวเบาไม่ทำงานพร้อมกัน
 if (S.light) {
   if (S.qi <= 0) S.light = false;
@@ -2345,7 +2406,7 @@ const show = (v) => {
 };
 $("goup").onclick = () => { $("em2").value = $("em").value; show("signup"); };
 $("goin").onclick = () => { $("em").value = $("em2").value; show("login"); };
-const start = () => { started = true; box.remove(); window.startGame(); };
+const start = () => { started = true; box.remove(); window.openHub({ name: "นักเดินทาง", guest: true, onStart: () => { window.hubHide(); window.startGame(); } }); };
 const ready = window.firebase && firebaseConfig.apiKey && firebaseConfig.databaseURL;
 $("guest").onclick = start;
 if (!ready) {
@@ -2498,6 +2559,7 @@ window.openLobby = (user, start) => {
 
   const go = el("button", "เข้าสู่โลก", box, () => host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
   const back = el("button", "ออกจากห้องเพื่อน", box, () => enter(me)); back.className = "alt";
+  el("button", "← กลับหน้าหลัก", box, () => { lob.style.display = "none"; window.hubShow(); }).className = "alt";
   const input = el("input", "", box); input.placeholder = "รหัสเพื่อน 8 ตัว"; input.maxLength = 8;
   el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
     const id = (await db.ref("codes/" + input.value.trim().toUpperCase()).get()).val();
@@ -2653,7 +2715,7 @@ window.openLobby = (user, start) => {
   };
   function begin() {
     playing = true; MP.guest = host !== me;
-    lob.style.display = "none"; document.body.appendChild(pn); pn.classList.add("ig"); pn.style.display = "none";
+    lob.style.display = "none"; window.hubHide && window.hubHide(); document.body.appendChild(pn); pn.classList.add("ig"); pn.style.display = "none";
     exitBtn.style.display = ""; tgl.style.display = ""; start(); syncOthers(); frameLoop();
   }
   function syncOthers() {
@@ -2730,14 +2792,14 @@ window.openLobby = (user, start) => {
     if (v.t === "all" ? (harm && v.u === me) : v.t !== me) return;
     const S = G.S, n = Math.max(0, Math.min(60, +v.n || 0));
     if (v.c === "msg") banner("📢 " + String(v.m || "").slice(0, 100));
-    else if (v.c === "heal") { S.hp = S.qi = S.sta = 1e9; if (window.SV) { SV.food = SV.water = 100; for (const k in S.deb) delete S.deb[k]; } banner("✨ แอดมินฟื้นฟูคุณ"); }
+    else if (v.c === "heal") { S.hp = S.qi = S.sta = 1e9; if (window.SV) { SV.food = SV.water = 100; SV.cold = SV.heat = 0; SV.air = 100; for (const k in S.deb) delete S.deb[k]; } banner("✨ แอดมินฟื้นฟูคุณ"); }
     else if (v.c === "kill") { S.hp = 0; banner("💀 แอดมินสังหารคุณ"); }
     else if (v.c === "fling") { S.vy = 28; banner("🚀 โดนดีดขึ้นฟ้า!"); }
     else if (v.c === "freeze") { const q = G.player.position; MP.fr = { until: Date.now() + (n || 5) * 1000, x: q.x, y: q.y, z: q.z }; banner("🧊 โดนแช่แข็ง"); }
     else if (v.c === "tp") { G.player.position.set(+v.x || 0, 0, +v.z || 0); banner("🌀 โดนวาป"); }
     else if (v.c === "scale") { const k = Math.max(0.3, Math.min(4, +v.n || 1)); G.player.scale.setScalar(k); banner("📏 ขนาดตัว x" + k); }
-    else if (v.c === "feed") { SV.food = SV.water = 100; banner("🍖 แอดมินเติมความอิ่มและน้ำ"); }
-    else if (v.c === "cleanse") { for (const k in S.deb) delete S.deb[k]; S.strT = 0; banner("✨ แอดมินล้างดีบัฟ"); }
+    else if (v.c === "feed") { SV.food = SV.water = 100; SV.cold = SV.heat = 0; banner("🍖 แอดมินเติมความอิ่มและน้ำ"); }
+    else if (v.c === "cleanse") { for (const k in S.deb) delete S.deb[k]; S.strT = 0; SV.cold = SV.heat = 0; banner("✨ แอดมินล้างดีบัฟ"); }
     else if (v.c === "bolt") { window.SVBOLT && SVBOLT(true, true); banner("⚡ แอดมินเรียกฟ้าผ่าใส่คุณ!"); }
     else if (v.c === "give") { if (v.k === "wood") SV.wood += n; else if (v.k === "stone") SV.stone += n; else if (v.k === "meat") XX.game.give(1, n); banner("🎁 ได้รับของจากแอดมิน"); }
     else if (v.c === "kick") gone("ถูกแอดมินเตะออกจากห้อง");
@@ -2792,7 +2854,194 @@ window.openLobby = (user, start) => {
   }
   db.ref("admins/" + me).get().then((s) => { if (s.val() === true) initAdmin(); }).catch(() => {});
   db.ref("codes/" + code).transaction((v) => v ? undefined : me, undefined, false).catch(() => {});
+  window.openHub({ name: myName, guest: false,
+    onFriends: () => { window.hubHide(); lob.style.display = ""; },
+    onStart: () => { if (host !== me) { window.hubHide(); lob.style.display = ""; say("รอหัวหน้าห้องกดเริ่ม"); } else go.click(); } });
+  lob.style.display = "none";
   enter(me).catch(() => say("เชื่อมต่อห้องไม่ได้ ตรวจ databaseURL และ Rules"));
 };
+</script>
+<script>
+(() => {
+  const LS = localStorage, ymd = (d) => `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  const POOL = [
+    { k: "gather", t: "ตัดไม้/ขุดหินให้สำเร็จ", n: 5, r: { coin: 30, wood: 5 } },
+    { k: "hunt", t: "ล่าสัตว์ป่า", n: 2, r: { coin: 30, meat: 2 } },
+    { k: "cook", t: "ย่างอาหารให้สุก", n: 2, r: { coin: 30, herb: 2 } },
+    { k: "fish", t: "ตกปลา", n: 2, r: { coin: 30, stone: 5 } },
+    { k: "play", t: "ฝึกตนในโลก 10 นาที", n: 600, r: { coin: 40, ore: 1 }, unit: 1 },
+  ];
+  const ITEMS = [
+    { id: "pill", n: "💊 ยาฟื้นฟู", p: 40, g: { pill: 1 } }, { id: "herb", n: "🌿 สมุนไพร ×5", p: 30, g: { herb: 5 } },
+    { id: "meat", n: "🥩 เนื้อดิบ ×3", p: 25, g: { meat: 3 } }, { id: "wood", n: "🪵 ไม้ ×10", p: 20, g: { wood: 10 } },
+    { id: "stone", n: "🪨 หิน ×10", p: 20, g: { stone: 10 } }, { id: "rod", n: "🎣 คันเบ็ด", p: 60, g: { rod: 1 }, once: 1 },
+    { id: "axe", n: "🪓 ขวานหิน", p: 60, g: { axe: 1 }, once: 1 }, { id: "pick", n: "⛏ ที่ขุดหิน", p: 70, g: { pick: 1 }, once: 1 },
+    { id: "coat", n: "🧥 เสื้อหนังสัตว์", p: 120, g: { coat: 1 }, once: 1 },
+  ];
+  const LOGIN = [{ t: "🪙 50", r: { coin: 50 } }, { t: "🪵10 🪨10", r: { wood: 10, stone: 10 } }, { t: "🥩 ×3", r: { meat: 3 } }, { t: "🪙 100", r: { coin: 100 } }, { t: "💊 ×2", r: { pill: 2 } }, { t: "🌿 ×5", r: { herb: 5 } }, { t: "💎×3 🪙200", r: { ore: 3, coin: 200 } }];
+  const NM = { coin: "🪙", wood: "🪵", stone: "🪨", meat: "🥩", herb: "🌿", ore: "💎", pill: "💊" }, rt = (r) => Object.entries(r).map(([k, n]) => NM[k] + n).join(" ");
+  const SUBS = ["ต่ำ", "กลาง", "สูง", "สูงสุด"];
+  const blank = () => ({ rev: 0, coin: 0, day: "", miss: [], prog: {}, claim: {}, streak: 0, last: "", lclaim: "", pend: {}, owned: {}, tp: 0 });
+  let D = blank(), dirty = false;
+  try { const a = JSON.parse(LS.getItem("xx-hub") || "null"), sv = JSON.parse(LS.getItem("xx-save") || "null"), b = sv && sv.hub; D = Object.assign(blank(), b && (!a || b.rev > a.rev) ? b : a); } catch (e) {}
+  window.HUBDATA = D;
+  const save = () => {
+    dirty = false; D.rev = Date.now();
+    try { LS.setItem("xx-hub", JSON.stringify(D)); const sv = JSON.parse(LS.getItem("xx-save") || "null"); if (sv) { sv.hub = D; LS.setItem("xx-save", JSON.stringify(sv)); LS.setItem("xx-dirty", "1"); } } catch (e) {}
+  };
+  function roll() {
+    const t = ymd(new Date());
+    if (D.day === t) return;
+    D.day = t; D.prog = {}; D.claim = {};
+    let hs = 0; for (const c of t) hs = (hs * 31 + c.charCodeAt(0)) >>> 0;
+    D.miss = POOL.map((_, i) => i).sort((a, b) => ((a * 7 + hs) % 11) - ((b * 7 + hs) % 11) || a - b).slice(0, 3).map((i) => POOL[i].k); save();
+  }
+  function login() {
+    const t = ymd(new Date()), y = ymd(new Date(Date.now() - 864e5));
+    if (D.last !== t) { D.streak = D.last === y ? D.streak + 1 : 1; D.last = t; D.lclaim = ""; save(); }
+  }
+  const grant = (r) => { for (const k in r) { if (k === "coin") D.coin += r[k]; else D.pend[k] = (D.pend[k] || 0) + r[k]; } save(); };
+  roll();
+  window.HUBEV = (k, n = 1) => { if (k !== "play") roll(); else D.tp += n; if (D.miss.includes(k)) D.prog[k] = (D.prog[k] || 0) + n; dirty = true; };
+  setInterval(() => { roll(); if (dirty) save(); }, 15000);
+  addEventListener("pagehide", () => { if (dirty) save(); });
+  let ap = 0;
+  window.HUBAPPLY = (dt) => {                       // ของจากหน้าหลักเข้ากระเป๋าตอนอยู่ในโลก
+    ap += dt; if (ap < 2) return; ap = 0;
+    const p = D.pend; if (!p || !Object.keys(p).length) return;
+    try {
+      for (const k in p) { const n = p[k]; if (k === "wood" || k === "stone") SV[k] += n; else if (k === "meat") XX.game.give(1, n); else if (k === "herb") XX.game.give(0, n); else if (k === "ore") XX.game.give(2, n); else if (k === "pill") XX.game.give(3, n); else SV[k] = 1; }
+      D.pend = {}; save(); XX.hint("🎁 ได้รับของจากหน้าหลักแล้ว");
+    } catch (e) {}
+  };
+
+  const css = document.createElement("style");
+  css.textContent = `#hub{--u:min(1vh,.5625vw);position:fixed;inset:0;z-index:10000;overflow:hidden;font:700 max(10px,calc(var(--u)*2.7)) system-ui,sans-serif;color:#fff;user-select:none;-webkit-user-select:none;background:#2a2347}
+#hub *{box-sizing:border-box}#hub svg.hb-scene{position:absolute;inset:0;width:100%;height:100%}
+#hub .hb{position:absolute}#hub small{font-weight:500;opacity:.85;font-size:.85em}
+.hb-card{background:linear-gradient(90deg,#16243aee,#16243ab0);border:1.5px solid #f2b84b99;border-radius:.8em;padding:.6em .8em;box-shadow:0 2px 8px #0007;display:flex;align-items:center;gap:.6em}
+.hb-tap{cursor:pointer}.hb-tap:active{filter:brightness(1.3)}
+.hb-bar{height:.55em;background:#0008;border-radius:1em;overflow:hidden;margin:.3em 0;min-width:6em}.hb-bar i{display:block;height:100%;background:linear-gradient(90deg,#f6c453,#ff9d3c);width:0}
+.hb-prof{left:1em;top:38px;width:17em}.hb-av{width:2.8em;height:2.8em;border-radius:.5em;background:#f2d3a9;display:grid;place-items:center;font-size:1.6em;border:2px solid #fff8}
+.hb-realm{left:1em;top:calc(38px + 5.2em);width:17em}.hb-medal{font-size:2.2em;color:#ffd166;text-shadow:0 0 8px #f6c45388}
+.hb-miss{left:1em;top:calc(38px + 9.6em);width:17em}.hb-streak{left:1em;top:calc(38px + 13.6em);width:17em}.hb-miss>div:first-child,.hb-streak>div:first-child{font-size:1.6em}.hb-card>span{margin-left:auto;font-size:1.4em}
+.hb-cur{left:50%;top:1em;transform:translateX(-50%);display:flex;gap:.8em;background:#0009;border:1.5px solid #f2b84b88;border-radius:2em;padding:.35em 1em}
+.hb-ico{right:1em;top:1em;display:flex;gap:.5em}.hb-ico button,.hb-modes button,.hb-sheet button{font:inherit;color:#fff;cursor:pointer}
+.hb-ico button{width:2.6em;height:2.6em;border-radius:.6em;border:1.5px solid #fff5;background:#16243acc;font-size:1.1em}
+.hb-ev{right:1em;top:5em;width:15em;height:6.5em;flex-direction:column;align-items:flex-start;justify-content:flex-end;background:linear-gradient(0deg,#0b1626ee,#16243a66),linear-gradient(135deg,#6a8f4e,#c9a24a)}
+.hb-lg{right:1em;top:12.4em;width:15em}.hb-lg>span{font-size:1.8em}.hb-lg>div{display:flex;flex-direction:column}.hb-store{right:1em;top:17.4em;width:11em;justify-content:center}
+.hb-chr{left:50%;bottom:4.6em;transform:translateX(-50%);width:17em;text-align:center;animation:hbf 3.2s ease-in-out infinite}.hb-chr svg{width:100%;display:block;filter:drop-shadow(0 .5em .4em #0006)}
+.hb-tag{margin-top:-.4em;display:inline-block;background:#000a;border-radius:1em;padding:.2em .9em}
+.hb-modes{left:50%;bottom:1em;transform:translateX(-50%);display:flex;gap:.5em}.hb-modes button{padding:.9em 1.2em;border-radius:.6em;border:1.5px solid #fff4;background:#16243acc;font-weight:700}.hb-modes button.on{border-color:#f6c453;color:#ffd166}
+.hb-start{right:1em;bottom:1em;width:14em;height:4.4em;border:0;border-radius:.6em;font:inherit;font-size:1.9em;font-weight:900;font-style:italic;color:#3b2200;background:linear-gradient(180deg,#ffd75e,#f5a21a);box-shadow:0 .2em 0 #a8650b,0 0 1.2em #ffb84d88;cursor:pointer;transform:skewX(-8deg)}.hb-start:active{filter:brightness(1.15)}
+.hb-tip{left:1em;bottom:1em;background:#000a;border-radius:1em;padding:.4em 1em;font-weight:500;max-width:26em}
+.hb-mod{position:absolute;inset:0;background:#000b;display:grid;place-items:center;z-index:5}
+.hb-sheet{width:min(36em,94vw);max-height:86%;overflow:auto;background:#16243af5;border:1.5px solid #f2b84b;border-radius:1em;padding:1em}.hb-sh{display:flex;justify-content:space-between;align-items:center;font-size:1.2em;margin-bottom:.6em}
+.hb-sheet button{padding:.5em .9em;border-radius:.6em;border:0;background:#ffd166;color:#123b36;font-weight:800}.hb-sheet button:disabled{background:#556;color:#aab}
+.hb-sheet button.hb-x{background:#0008;color:#fff;border:1px solid #fff5}.hb-row{display:flex;align-items:center;gap:.8em;padding:.6em 0;border-bottom:1px solid #fff2}
+.hb-g7{display:grid;grid-template-columns:repeat(4,1fr);gap:.5em;margin:.6em 0}.hb-g7>div{background:#0007;border:1.5px solid #fff3;border-radius:.6em;padding:.6em .3em;text-align:center}.hb-g7 .cur{border-color:#ffd166;background:#6a4a10aa}.hb-g7 .got{opacity:.5}
+.hb-shop{display:grid;grid-template-columns:repeat(2,1fr);gap:.6em}.hb-shop>div{background:#0007;border-radius:.6em;padding:.6em;display:flex;flex-direction:column;gap:.4em}
+.hb-toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);background:#000d;border:1.5px solid #ffd166;border-radius:1em;padding:.7em 1.2em;z-index:9;color:#ffd166}
+@keyframes hbf{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-1.2%)}}@keyframes hbc{from{transform:translateX(-60px)}to{transform:translateX(60px)}}.hb-cl{animation:hbc 28s ease-in-out infinite alternate}`;
+  document.head.appendChild(css);
+
+  const SCENE = `<svg class="hb-scene" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs>
+<linearGradient id="hbs" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#43377a"/><stop offset=".42" stop-color="#d9647f"/><stop offset=".68" stop-color="#ffa86a"/><stop offset="1" stop-color="#ffe0a3"/></linearGradient>
+<radialGradient id="hbg"><stop offset="0" stop-color="#fff6c8"/><stop offset="1" stop-color="#fff6c800"/></radialGradient>
+<linearGradient id="hbw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6a37b"/><stop offset="1" stop-color="#8e5a86"/></linearGradient>
+<linearGradient id="hbp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b8590"/><stop offset="1" stop-color="#5f5062"/></linearGradient></defs>
+<rect width="1600" height="900" fill="url(#hbs)"/><circle cx="800" cy="480" r="300" fill="url(#hbg)"/><circle cx="800" cy="480" r="64" fill="#fff4c2"/>
+<g class="hb-cl" fill="#ffd9c8" opacity=".75"><ellipse cx="260" cy="190" rx="150" ry="26"/><ellipse cx="340" cy="170" rx="90" ry="22"/><ellipse cx="1180" cy="120" rx="170" ry="28"/><ellipse cx="1000" cy="260" rx="110" ry="20"/></g>
+<path d="M0 560 L170 430 L300 520 L520 360 L720 540 L900 450 L1100 560 L1300 400 L1450 520 L1600 450 V650 H0Z" fill="#6a5a92"/>
+<path d="M0 600 L200 500 L380 590 L640 480 L860 600 L1120 500 L1350 600 L1600 520 V660 H0Z" fill="#4d4378"/>
+<rect y="620" width="1600" height="110" fill="url(#hbw)"/><g stroke="#fff3c4" stroke-width="3" opacity=".6"><path d="M720 650h160M690 672h220M740 694h120"/></g>
+<g transform="translate(1180 215)"><path d="M-90 0 H110 L60 70 L10 110 L-40 70Z" fill="#6b5a4a"/><path d="M-90 0 H110 L100 -14 H-80Z" fill="#6aa05a"/><rect x="-30" y="-58" width="70" height="44" fill="#a83a3a"/><path d="M-50 -58 L5 -96 L60 -58Z" fill="#3b2a3e"/></g>
+<g transform="translate(1290 330)"><rect x="-60" y="260" width="120" height="110" fill="#4a2635"/><rect x="-50" y="170" width="100" height="90" fill="#a83a3a"/><path d="M-84 170 L0 120 L84 170Z" fill="#3b2a3e"/><rect x="-38" y="80" width="76" height="60" fill="#a83a3a"/><path d="M-66 80 L0 36 L66 80Z" fill="#3b2a3e"/><path d="M-30 36 L0 -20 L30 36Z" fill="#3b2a3e"/></g>
+<g fill="#2c4a4f"><path d="M70 720 L130 520 L190 720Z"/><path d="M160 740 L240 470 L320 740Z"/><path d="M20 760 L70 620 L120 760Z"/></g>
+<path d="M0 730 H1600 V900 H0Z" fill="url(#hbp)"/><g stroke="#4a3d50" stroke-width="2" opacity=".5"><path d="M0 790H1600M0 850H1600M300 730L180 900M700 730L640 900M1100 730L1180 900M1450 730L1560 900"/></g>
+<g fill="#ffb347"><circle cx="560" cy="700" r="9"/><circle cx="1010" cy="704" r="9"/></g></svg>`;
+  const CHAR = `<svg viewBox="0 0 120 220"><ellipse cx="60" cy="212" rx="38" ry="7" fill="#0005"/><rect x="36" y="132" width="22" height="72" fill="#3a3140"/><rect x="62" y="132" width="22" height="72" fill="#3a3140"/><rect x="34" y="198" width="26" height="9" fill="#241d2a"/><rect x="60" y="198" width="26" height="9" fill="#241d2a"/>
+<rect x="30" y="62" width="60" height="72" fill="#f4efe6"/><rect x="30" y="100" width="60" height="8" fill="#b83b3b"/><rect x="14" y="62" width="16" height="62" fill="#f4efe6"/><rect x="90" y="62" width="16" height="62" fill="#f4efe6"/><rect x="14" y="122" width="16" height="12" fill="#f2d3a9"/><rect x="90" y="122" width="16" height="12" fill="#f2d3a9"/>
+<rect x="34" y="8" width="52" height="54" fill="#f2d3a9"/><rect x="34" y="8" width="52" height="18" fill="#2b2330"/><rect x="34" y="8" width="7" height="34" fill="#2b2330"/><rect x="79" y="8" width="7" height="34" fill="#2b2330"/><rect x="47" y="36" width="6" height="9" fill="#2b2330"/><rect x="67" y="36" width="6" height="9" fill="#2b2330"/><rect x="40" y="46" width="9" height="5" fill="#f08fa0" opacity=".8"/><rect x="71" y="46" width="9" height="5" fill="#f08fa0" opacity=".8"/><rect x="52" y="52" width="16" height="3" fill="#8a5a4a"/></svg>`;
+
+  let root = null, mod = null, O = {}, mode = "solo";
+  const h = (html) => { const d = document.createElement("div"); d.innerHTML = html.trim(); return d.firstElementChild; };
+  const sv0 = () => { try { return JSON.parse(LS.getItem("xx-save") || "null") || {}; } catch (e) { return {}; } };
+  const toast = (t) => { if (!root) return; const d = h(`<div class="hb-toast">${t}</div>`); root.appendChild(d); setTimeout(() => d.remove(), 2200); };
+  const $ = (s) => root.querySelector(s);
+  function sheet(title, html, bind) {
+    mod?.remove();
+    mod = h(`<div class="hb-mod"><div class="hb-sheet"><div class="hb-sh"><b>${title}</b><button class="hb-x">✕</button></div><div class="hb-sb">${html}</div></div></div>`);
+    mod.onclick = (e) => { if (e.target === mod || e.target.classList.contains("hb-x")) { mod.remove(); mod = null; } };
+    root.appendChild(mod); bind && bind(mod);
+  }
+  function refresh() {
+    const s0 = sv0(), big = s0.big || 1, sub = s0.sub || 0, got = s0.got || [0, 0, 0, 0];
+    $(".hb-coin").textContent = D.coin; $(".hb-ore").textContent = got[2] || 0;
+    $(".hb-nm").textContent = O.name || "นักเดินทาง"; $(".hb-lv").textContent = "ขั้นใหญ่ " + big;
+    $(".hb-prof .hb-bar i").style.width = ((sub + 1) / 4 * 100) + "%"; $(".hb-rn").textContent = "ขั้นใหญ่ " + big + " · " + SUBS[sub];
+    $(".hb-realm .hb-bar i").style.width = (big / 9 * 100) + "%"; $(".hb-rs").textContent = "เส้นทางสู่ขั้นสูงสุด " + big + "/9";
+    $(".hb-tag").textContent = O.name || "นักเดินทาง";
+    const done = D.miss.filter((k) => D.claim[k]).length; $(".hb-ms").textContent = "รับรางวัลแล้ว " + done + "/3";
+    const di = (D.streak - 1) % 7; $(".hb-lgs").textContent = D.lclaim === D.day ? "รับของวันนี้แล้ว · ต่อเนื่อง " + D.streak + " วัน" : "วันนี้ยังไม่ได้รับ!";
+    $(".hb-ss").textContent = "ล็อกอินต่อเนื่อง " + D.streak + " วัน"; $(".hb-streak .hb-bar i").style.width = ((di + 1) / 7 * 100) + "%";
+  }
+  function openMissions() {
+    roll();
+    const rows = D.miss.map((k) => POOL.find((m) => m.k === k)).map((m) => {
+      const v = Math.min(m.n, Math.floor(D.prog[m.k] || 0)), ok = v >= m.n, cl = D.claim[m.k];
+      return `<div class="hb-row"><div style="flex:1"><div>${m.t}</div><div class="hb-bar"><i style="width:${v / m.n * 100}%"></i></div><small>${m.unit ? Math.floor(v / 60) + "/" + m.n / 60 + " นาที" : v + "/" + m.n} · รางวัล ${rt(m.r)}</small></div><button data-k="${m.k}" ${ok && !cl ? "" : "disabled"}>${cl ? "รับแล้ว" : ok ? "รับ" : "ยังไม่ครบ"}</button></div>`;
+    }).join("");
+    sheet("📋 ภารกิจประจำวัน", rows + "<small>ทำภารกิจในโลก แล้วกลับมารับรางวัลที่นี่ · รีเซ็ตทุกเที่ยงคืน ของรางวัลเข้ากระเป๋าตอนเข้าโลก</small>", (el) => el.querySelectorAll("button[data-k]").forEach((b) => b.onclick = () => {
+      const m = POOL.find((x) => x.k === b.dataset.k); if (D.claim[m.k] || (D.prog[m.k] || 0) < m.n) return;
+      D.claim[m.k] = 1; grant(m.r); toast("🎁 รับ " + rt(m.r)); refresh(); openMissions();
+    }));
+  }
+  function openLogin() {
+    login(); const di = (D.streak - 1) % 7, got = D.lclaim === D.day;
+    const cells = LOGIN.map((x, i) => `<div class="${i === di ? "cur" : ""} ${i < di || (i === di && got) ? "got" : ""}"><small>วันที่ ${i + 1}</small><div>${x.t}</div></div>`).join("");
+    sheet("🎁 รางวัลล็อกอินรายวัน", `<div class="hb-g7">${cells}</div><button id="hbclaim" ${got ? "disabled" : ""}>${got ? "รับแล้ววันนี้" : "รับรางวัลวันนี้"}</button>`, (el) => el.querySelector("#hbclaim").onclick = () => {
+      if (D.lclaim === D.day) return; D.lclaim = D.day; grant(LOGIN[di].r); toast("🎁 รับ " + rt(LOGIN[di].r)); refresh(); openLogin();
+    });
+  }
+  function openStore() {
+    const cards = ITEMS.map((it) => { const own = it.once && D.owned[it.id]; return `<div><b>${it.n}</b><button data-i="${it.id}" ${own || D.coin < it.p ? "disabled" : ""}>${own ? "ซื้อแล้ว" : "🪙 " + it.p}</button></div>`; }).join("");
+    sheet("🛒 ร้านค้า · เหรียญ " + D.coin, `<div class="hb-shop">${cards}</div><small>ของที่ซื้อจะเข้ากระเป๋าตอนเข้าโลก · หาเหรียญจากภารกิจและรางวัลล็อกอิน</small>`, (el) => el.querySelectorAll("button[data-i]").forEach((b) => b.onclick = () => {
+      const it = ITEMS.find((x) => x.id === b.dataset.i); if (D.coin < it.p || (it.once && D.owned[it.id])) return;
+      D.coin -= it.p; if (it.once) D.owned[it.id] = 1; grant(it.g); toast("ซื้อ " + it.n + " แล้ว"); refresh(); openStore();
+    }));
+  }
+  const openMail = () => sheet("✉ ข่าวสาร", `<div class="hb-row">🏔 <div>แผนที่ใหม่: ภูเขาเดินขึ้นได้ แม่น้ำคดเคี้ยว ทะเลสาบ ดำน้ำ และตกปลา</div></div><div class="hb-row">🍖 <div>ระบบเอาชีวิตรอด: หิว กระหาย คราฟ ก่อไฟ ย่างเนื้อ (ผู้ฝึกต่ำกว่าขั้น 4 เพิ่มพลังกายได้)</div></div><div class="hb-row">🌦 <div>เวลา ฤดูกาล สภาพอากาศ หนาว/ร้อน และฟ้าผ่าในพายุ</div></div><div class="hb-row">📋 <div>ภารกิจประจำวันและรางวัลล็อกอิน เปิดแล้ว</div></div>`);
+  const openStats = () => { const s0 = sv0(); sheet("📊 สถิติ", `<div class="hb-row"><div style="flex:1">ขั้นใหญ่</div><b>${s0.big || 1} · ${SUBS[s0.sub || 0]}</b></div><div class="hb-row"><div style="flex:1">เวลาฝึกตนรวม</div><b>${Math.floor(D.tp / 60)} นาที</b></div><div class="hb-row"><div style="flex:1">ล็อกอินต่อเนื่อง</div><b>${D.streak} วัน</b></div><div class="hb-row"><div style="flex:1">เหรียญ</div><b>🪙 ${D.coin}</b></div><div class="hb-row"><div style="flex:1">หินวิญญาณ</div><b>💎 ${(s0.got || [])[2] || 0}</b></div>`); };
+  function act(a) {
+    if (a === "miss") openMissions(); else if (a === "login") openLogin(); else if (a === "store") openStore(); else if (a === "mail") openMail(); else if (a === "stat") openStats();
+    else if (a === "set") XX.openSettings("lobby"); else if (a === "code") XX.openSettings("lobby", "code");
+    else if (a === "solo") { mode = "solo"; root.querySelectorAll(".hb-modes button").forEach((b) => b.classList.toggle("on", b.dataset.a === "solo")); }
+    else if (a === "team") { if (O.guest) toast("ต้องล็อกอินก่อนถึงจะเล่นกับเพื่อนได้"); else O.onFriends && O.onFriends(); }
+    else if (a === "start") O.onStart && O.onStart();
+  }
+  window.openHub = (o) => {
+    O = o || {}; roll(); login(); root?.remove();
+    root = h(`<div id="hub">${SCENE}
+<div class="hb hb-prof hb-card"><div class="hb-av">🧘</div><div style="flex:1"><div class="hb-nm"></div><small class="hb-lv"></small><div class="hb-bar"><i></i></div></div></div>
+<div class="hb hb-realm hb-card"><div class="hb-medal">⚜</div><div style="flex:1"><b class="hb-rn"></b><div class="hb-bar"><i></i></div><small class="hb-rs"></small></div></div>
+<div class="hb hb-miss hb-card hb-tap" data-a="miss"><div>📋</div><div><b>ภารกิจประจำวัน</b><br><small class="hb-ms"></small></div><span>›</span></div>
+<div class="hb hb-streak hb-card hb-tap" data-a="login"><div>🔥</div><div style="flex:1"><b class="hb-ss"></b><div class="hb-bar"><i></i></div></div><span>›</span></div>
+<div class="hb hb-cur"><span>🪙 <b class="hb-coin"></b></span><span>💎 <b class="hb-ore"></b></span></div>
+<div class="hb hb-ico"><button data-a="mail">✉</button><button data-a="set">⚙</button><button data-a="stat">📊</button></div>
+<div class="hb hb-ev hb-card hb-tap" data-a="mail"><b>🏔 สำรวจป่าฝึกเซียน</b><small>ใหม่! ภูเขา แม่น้ำ ดำน้ำ ตกปลา</small></div>
+<div class="hb hb-lg hb-card hb-tap" data-a="login"><span>🎁</span><div><b>รางวัลล็อกอิน</b><small class="hb-lgs"></small></div></div>
+<div class="hb hb-store hb-card hb-tap" data-a="store"><b>🛒 ร้านค้า ›</b></div>
+<div class="hb hb-chr">${CHAR}<div class="hb-tag"></div></div>
+<div class="hb hb-modes"><button class="on" data-a="solo">🧘 เดี่ยว</button><button data-a="team">👥 ห้องเพื่อน</button><button data-a="code">🎁 โค้ด</button></div>
+<button class="hb hb-start" data-a="start">เริ่มเกม</button>
+<div class="hb hb-tip">ฝึกตน เอาตัวรอด สำรวจป่า</div></div>`);
+    root.onclick = (e) => { const t = e.target.closest("[data-a]"); if (t) act(t.dataset.a); };
+    ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"].forEach((e) => root.addEventListener(e, (ev) => ev.stopPropagation()));
+    document.body.appendChild(root); refresh();
+  };
+  window.hubHide = () => { if (root) root.style.display = "none"; };
+  window.hubShow = () => { if (root) { root.style.display = ""; refresh(); } };
+})();
 </script>
 </body></html>
