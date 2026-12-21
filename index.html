@@ -128,7 +128,7 @@ window.XX = (() => {
   cfg.pos = cfg.pos || {}; cfg.sz = cfg.sz || {};
   const save = () => { try { localStorage.setItem(LSK, JSON.stringify(cfg)); } catch (e) {} };
 
-  // ---------- เพลงล็อบบี้ (เล่นเฉพาะในล็อบบี้ / ห้องเพื่อน) ----------
+  // ---------- เพลงล็อบบี้ (เล่นเฉพาะในล็อบบี้ / ทีม) ----------
   // วางไฟล์เสียงไว้ในโฟลเดอร์ music/ ข้างไฟล์ index.html แล้วแก้รายการนี้ได้เลย: ["ชื่อที่โชว์", "พาธไฟล์"]
   const TRACKS = [["เพลงที่ 1", "music/lobby1.mp3"], ["เพลงที่ 2", "music/lobby2.mp3"], ["เพลงที่ 3", "music/lobby3.mp3"], ["เพลงที่ 4", "music/lobby4.mp3"], ["เพลงที่ 5", "music/lobby5.mp3"]];
   const mus = (() => {
@@ -2614,7 +2614,7 @@ window.openLobby = (user, start) => {
   stop(lob);
   lob.style.cssText = "pointer-events:none;z-index:10001;background:linear-gradient(90deg,#0b1626f5 0,#0b1626e0 42%,#0b162600 72%)";   // เปิดทับล็อบบี้ 3D ที่มีเราคนเดียว
   box.style.cssText = "margin:0;max-width:340px;pointer-events:auto";
-  el("h2", "ห้องเพื่อน", box);
+  el("h2", "ทีม", box);
   el("div", `${myName} · รหัสเพื่อน ${code}`, box);
   const msg = el("div", "", box), say = (t) => msg.textContent = t;
   const uidL = el("div", "UID: " + me, box); uidL.style.cssText = "font-size:11px;opacity:.6;word-break:break-all;user-select:text";
@@ -2633,7 +2633,7 @@ window.openLobby = (user, start) => {
   }); exitBtn.style.display = "none";
 
   const go = el("button", "เข้าสู่โลก", box, () => host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
-  const back = el("button", "ออกจากห้องเพื่อน", box, () => enter(me)); back.className = "alt";
+  const back = el("button", "ออกจากทีม", box, () => enter(me)); back.className = "alt";
   el("button", "← กลับหน้าหลัก", box, () => { lob.style.display = "none"; window.hubTeam && window.hubTeam(null); window.hubShow(); }).className = "alt";
   const input = el("input", "", box); input.placeholder = "รหัสเพื่อน 8 ตัว"; input.maxLength = 8;
   el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
@@ -2653,9 +2653,12 @@ window.openLobby = (user, start) => {
     el("button", "ปฏิเสธ", r, () => db.ref(`friendReq/${me}/${id}`).remove());
   });
   rows("friends/" + me, list, (id, name, r) => {
-    el("button", "ชวน", r, async () => { await db.ref(`invites/${id}/${me}`).set(myName); say("ชวนแล้ว"); });
-    el("button", "⚔ ขอพันธมิตร", r, async () => { await db.ref(`allyReq/${id}/${me}`).set(myName); say("ส่งคำขอพันธมิตรแล้ว"); });
-    el("button", "ลบ", r, () => db.ref().update({ [`friends/${me}/${id}`]: null, [`friends/${id}/${me}`]: null }));
+    r.textContent = "";
+    const nb = el("button", "👤 " + name, r, () => { m.style.display = m.style.display === "none" ? "" : "none"; });
+    const m = el("div", "", r); m.style.display = "none";
+    el("button", "ชวน", m, async () => { await db.ref(`invites/${id}/${me}`).set(myName); say("ชวนแล้ว"); });
+    el("button", "⚔ ขอพันธมิตร", m, async () => { await db.ref(`allyReq/${id}/${me}`).set(myName); say("ส่งคำขอพันธมิตรแล้ว"); });
+    el("button", "ลบเพื่อน", m, () => { if (confirm("ลบ " + name + " ออกจากเพื่อน?") && confirm("ยืนยันอีกครั้ง: ลบจริงหรือไม่")) return db.ref().update({ [`friends/${me}/${id}`]: null, [`friends/${id}/${me}`]: null }); });
   });
   rows("invites/" + me, invs, (id, name, r) => {
     r.append("ชวนเข้าห้อง ");
@@ -2680,14 +2683,21 @@ window.openLobby = (user, start) => {
   cbtn.style.cssText = "position:fixed;left:8px;bottom:70px;z-index:10002;padding:9px 14px;border:0;border-radius:10px;background:#ffd166;color:#123b36;font-weight:bold;display:none";
   cbox.style.cssText = "position:fixed;left:8px;bottom:116px;z-index:10002;width:min(300px,80vw);display:none;background:#000d";
   const tabs = el("div", "", cbox), clog = el("div", "", cbox), cinp = el("input", "", cbox);
+  const to = document.createElement("select"); cbox.insertBefore(to, clog); el("option", "เลือกเพื่อน…", to).value = "";
+  db.ref("friends/" + me).on("value", (s) => { const old = to.value; to.replaceChildren(); el("option", "เลือกเพื่อน…", to).value = ""; Object.entries(s.val() || {}).forEach(([id, n]) => { el("option", n, to).value = id; }); to.value = old; if (to.selectedIndex < 0) to.value = ""; });
+  to.onchange = () => openTab("friend");
+  const inTeam = () => !!room && Object.keys(slots).length > 1;
   clog.className = "log"; clog.style.height = "130px"; cinp.maxLength = 120; cinp.placeholder = "พิมพ์แล้วกด Enter";
   let tab = "world", cref = null, chatOpen = false;
   function openTab(t) {
     tab = t; cref?.off(); cref = null; clog.replaceChildren();
     [...tabs.children].forEach((b) => b.style.opacity = b.dataset.t === t ? 1 : .5);
-    if (t === "team" && !room) return el("div", "ยังไม่ได้อยู่ในห้อง", clog);
+    to.style.display = t === "friend" ? "" : "none";
+    if (t === "team" && !inTeam()) return el("div", "แชทได้เมื่ออยู่ในทีม (2 คนขึ้นไป)", clog);
+    if (t === "friend" && !to.value) return el("div", "เลือกเพื่อนที่จะคุยด้วย", clog);
+    const peer = to.value;
     cref = t === "world" ? db.ref("wchat") : t === "friend" ? db.ref("fchat/" + me) : room.child("chat");
-    cref.limitToLast(30).on("child_added", (s) => { const m = s.val(); el("div", m.n + ": " + m.t, clog); clog.scrollTop = clog.scrollHeight; }, () => el("div", "โหลดแชทไม่ได้ (ตรวจ Rules)", clog));
+    cref.limitToLast(30).on("child_added", (s) => { const m = s.val(); if (t === "friend" && !(m.u === peer || (m.u === me && s.key.endsWith("_" + peer)))) return; el("div", m.n + ": " + m.t, clog); clog.scrollTop = clog.scrollHeight; }, () => el("div", "โหลดแชทไม่ได้ (ตรวจ Rules)", clog));
   }
   [["world", "🌍 โลก"], ["friend", "👥 เพื่อน"], ["team", "⚔ ทีม"]].forEach(([t, n]) => { el("button", n, tabs, () => openTab(t)).dataset.t = t; });
   cinp.onkeydown = async (e) => {
@@ -2695,18 +2705,28 @@ window.openLobby = (user, start) => {
     const m = { n: myName, u: me, t: t.slice(0, 120), at: firebase.database.ServerValue.TIMESTAMP };
     try {
       if (tab === "world") await db.ref("wchat").push(m);
-      else if (tab === "team") await room?.child("chat").push(m);
+      else if (tab === "team") { if (inTeam()) await room.child("chat").push(m); }
       else {
-        const ids = Object.keys((await db.ref("friends/" + me).get()).val() || {});
-        await Promise.all([me, ...ids].map((id) => db.ref("fchat/" + id).push(m)));
+        const f = to.value; if (!f) return;
+        const k = db.ref("fchat/" + f).push().key + "_" + f;
+        await Promise.all([f, me].map((id) => db.ref(`fchat/${id}/${k}`).set(m)));
       }
     } catch (err) { el("div", "ส่งไม่สำเร็จ (ตรวจ Rules)", clog); }
   };
   cbtn.onclick = () => { chatOpen = !chatOpen; if (chatOpen) openTab(tab); };
   setInterval(() => {
-    const h = document.getElementById("hub"), show = !!h && h.style.display !== "none";
+    const h = document.getElementById("hub"), show = !!h, game = show && h.style.display === "none", team = lob.style.display !== "none";
     cbtn.style.display = show ? "" : "none"; cbox.style.display = show && chatOpen ? "" : "none";
+    sbtn.style.display = show && !game ? "" : "none";
+    [cbtn, cbox].forEach((n) => { n.style.left = game || team ? "auto" : "8px"; n.style.right = game ? "64px" : team ? "8px" : "auto"; });
+    cbtn.style.top = game ? "8px" : "auto"; cbtn.style.bottom = game ? "auto" : "70px";
+    cbox.style.top = game ? "52px" : "auto"; cbox.style.bottom = game ? "auto" : "116px";
   }, 300);
+  const sbtn = el("button", "🌐 เซิร์ฟเวอร์", document.body), sov = el("div", "", document.body), sp = el("div", "", sov);
+  sov.className = "xxov"; sp.className = "xxp"; sov.style.display = "none"; stop(sov); stop(sbtn);
+  sbtn.style.cssText = "position:fixed;left:8px;top:45%;z-index:10000;padding:10px 12px;border:0;border-radius:10px;background:#ffd166;color:#123b36;font-weight:bold;display:none";
+  sbtn.onclick = () => { sov.style.display = ""; };
+  el("button", "✕ ปิด", sp, () => { sov.style.display = "none"; });
   const since = Date.now() - 30000;
   db.ref("announce").limitToLast(1).on("child_added", (s) => {
     const a = s.val(); if (!a || a.at < since) return;
@@ -2717,20 +2737,21 @@ window.openLobby = (user, start) => {
   // ---------- เซิร์ฟเวอร์สาธารณะ / ส่วนตัว ----------
   let pub = false;
   const srv = db.ref("servers/" + me), count = () => Math.max(1, Object.keys(slots).length);
-  const pubBtn = el("button", "🔒 ห้องส่วนตัว (กดเพื่อเปิดสาธารณะ)", box, async () => {
+  const pubBtn = el("button", "🔒 ห้องส่วนตัว (กดเพื่อเปิดสาธารณะ)", sp, async () => {
     if (host !== me) return say("เฉพาะเจ้าของห้องเท่านั้น");
     if (pub) { await srv.remove(); setPub(false); }
     else { await srv.onDisconnect().remove(); await srv.set({ name: myName, n: count() }); setPub(true); }
   });
   function setPub(v) { pub = v; pubBtn.textContent = v ? "🌐 ห้องสาธารณะ (กดเพื่อปิด)" : "🔒 ห้องส่วนตัว (กดเพื่อเปิดสาธารณะ)"; }
-  el("b", "เซิร์ฟเวอร์สาธารณะ", box); const servers = el("div", "", box);
+  el("button", "▶ เล่นในเซิร์ฟเวอร์ของฉัน (เดี่ยว/ทีม)", sp, async () => { if (host !== me) return say("กดออกจากทีมก่อน"); sov.style.display = "none"; await room.child("started").set(true); });
+  el("b", "เซิร์ฟเวอร์สาธารณะ", sp); const servers = el("div", "", sp);
   db.ref("servers").on("value", (s) => {
     servers.replaceChildren();
     const all = Object.entries(s.val() || {}).filter(([id]) => id !== me);
     if (!all.length) el("p", "ยังไม่มีใครเปิด", servers);
     all.forEach(([id, v]) => {
       const r = el("p", `ห้อง ${id.slice(0, 8).toUpperCase()} · ${v.name} · ${v.n}/4 `, servers);
-      if (v.n < 4) el("button", "เข้า", r, () => enter(id)); else r.append("(เต็ม)");
+      if (v.n < 4) el("button", "เข้า", r, async () => { sov.style.display = "none"; lob.style.display = ""; await enter(id); }); else r.append("(เต็ม)");
     });
   }, () => { servers.textContent = "โหลดรายการไม่ได้ (ต้องตั้ง Rules ของ servers)"; });
 
@@ -2867,7 +2888,7 @@ window.openLobby = (user, start) => {
     }
   };
   function begin() {
-    playing = true; MP.guest = host !== me;
+    playing = true; MP.guest = host !== me; sov.style.display = "none"; chatLog.style.display = cin.style.display = "none";
     lob.style.display = "none"; window.hubHide && window.hubHide(); document.body.appendChild(pn); pn.classList.add("ig"); pn.style.display = "none";
     exitBtn.style.display = ""; tgl.style.display = ""; start(); syncOthers(); frameLoop();
   }
@@ -2958,7 +2979,7 @@ window.openLobby = (user, start) => {
     else if (v.c === "kick") gone("ถูกแอดมินเตะออกจากห้อง");
     else if (v.c === "env") ENV.cmd(v);
   }
-  const ADMIN_PASS = "admin-winx";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
+  const ADMIN_PASS = "immortalx-admin";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
   function initAdmin() {
     MP.admin = true;
     let unlocked = false, view = -1; const opened = new Set();
@@ -3057,7 +3078,7 @@ window.openLobby = (user, start) => {
       el("button", "ยืนยัน", sheet, ok); el("button", "ยกเลิก", sheet, () => { adm.style.display = "none"; });
       pi.onkeydown = (e) => { if (e.key === "Enter") ok(); }; pi.focus();
     }
-    el("button", "🛡 แอดมิน", pn, gate);
+    { const ab = el("button", "🛡 แอดมิน", document.body, gate); ab.style.cssText = "position:fixed;right:8px;top:60px;z-index:10000;padding:8px 12px;border:0;border-radius:10px;background:#ff8a8a;color:#2a1414;font-weight:bold"; }
   }
   db.ref("admins/" + me).get().then((s) => { if (s.val() === true) initAdmin(); }).catch(() => {});
   db.ref("codes/" + code).transaction((v) => v ? undefined : me, undefined, false).catch(() => {});
@@ -3322,7 +3343,7 @@ window.openLobby = (user, start) => {
 <div class="hb hb-lg hb-card hb-tap" data-a="login"><span>🎁</span><div><b>รางวัลล็อกอิน</b><small class="hb-lgs"></small></div></div>
 <div class="hb hb-store hb-card hb-tap" data-a="store"><b>🛒 ร้านค้า ›</b></div>
 <div class="hb hb-chr"><div class="hb-tag" data-a="prof" style="pointer-events:auto;cursor:pointer"></div></div>
-<div class="hb hb-modes"><button class="on" data-a="solo">🧘 เดี่ยว</button><button data-a="team">👥 ห้องเพื่อน</button></div>
+<div class="hb hb-modes"><button class="on" data-a="solo">🧘 เดี่ยว</button><button data-a="team">👥 ทีม</button></div>
 <button class="hb hb-start" data-a="start">เริ่มเกม</button>
 <div class="hb hb-tip">ฝึกตน เอาตัวรอด สำรวจป่า</div></div>`);
     root.onclick = (e) => { const t = e.target.closest("[data-a]"); if (t) t.dataset.a === "prof" ? openProfile() : act(t.dataset.a); };
