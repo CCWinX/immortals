@@ -2656,6 +2656,9 @@ window.openLobby = (user, start) => {
     r.textContent = "";
     const nb = el("button", "👤 " + name, r, () => { m.style.display = m.style.display === "none" ? "" : "none"; });
     const m = el("div", "", r); m.style.display = "none";
+    db.ref("avatars/" + id).get().then((v) => {
+      if (!v.val()) return; const i = el("img", ""); i.src = v.val(); i.style.cssText = "width:32px;height:32px;border-radius:50%;vertical-align:middle;margin-right:4px"; r.prepend(i);
+    }).catch(() => {});
     el("button", "ชวน", m, async () => { await db.ref(`invites/${id}/${me}`).set(myName); say("ชวนแล้ว"); });
     el("button", "⚔ ขอพันธมิตร", m, async () => { await db.ref(`allyReq/${id}/${me}`).set(myName); say("ส่งคำขอพันธมิตรแล้ว"); });
     el("button", "ลบเพื่อน", m, () => { if (confirm("ลบ " + name + " ออกจากเพื่อน?") && confirm("ยืนยันอีกครั้ง: ลบจริงหรือไม่")) return db.ref().update({ [`friends/${me}/${id}`]: null, [`friends/${id}/${me}`]: null }); });
@@ -2734,6 +2737,55 @@ window.openLobby = (user, start) => {
     n.onclick = () => n.remove(); setTimeout(() => n.remove(), 10000);
   });
 
+  // ---------- ป้ายประจำตัว ----------
+  const cardBtn = el("button", "🪪 ป้าย", document.body, () => openCard()); stop(cardBtn);
+  cardBtn.style.cssText = "position:fixed;left:8px;top:55%;z-index:10000;padding:10px 12px;border:0;border-radius:10px;background:#ffd166;color:#123b36;font-weight:bold";
+  function drawCard(c, full, uid, p) {
+    const img = el("img", "", p); img.style.cssText = "width:72px;height:72px;border-radius:50%;align-self:center"; img.style.display = "none";
+    db.ref("avatars/" + uid).get().then((v) => { if (v.val()) { img.src = v.val(); img.style.display = ""; } }).catch(() => {});
+    el("b", c.n, p); if (c.t) el("div", "🏷 " + c.t, p); el("div", "⚜ " + c.r, p);
+    if (full) [["🆔 ", c.id], ["🤝 รหัสเพื่อน ", c.code], ["📅 เข้าร่วม ", c.d], ["", c.x]].forEach(([k, v]) => { if (v) el("div", k + v, p).style.wordBreak = "break-all"; });
+  }
+  function popup() {
+    const o = el("div", "", document.body), p = el("div", "", o); o.className = "xxov"; p.className = "xxp"; stop(o);
+    return [o, p];
+  }
+  function openCard() {
+    const [o, p] = popup(), c = window.xxCard();
+    drawCard(c, true, me, p);
+    const show = (full) => async () => {
+      if (!room) return;
+      const d = { n: c.n, r: c.r, t: c.t, at: String(Date.now()), ...(full ? { id: c.id, code: c.code, d: c.d, x: c.x } : {}) };
+      await room.child("cards/" + me).set(d); o.remove();
+    };
+    el("button", "📣 แสดงแบบย่อ", p, show(false)); el("button", "📣 แสดงแบบเต็ม", p, show(true));
+    el("button", "เก็บป้าย", p, async () => { await room?.child("cards/" + me).remove(); o.remove(); });
+    el("button", "ปิด", p, () => o.remove());
+  }
+  const shown = {};
+  function cardsOn(rm) {
+    const hide = (k) => { shown[k]?.remove(); delete shown[k]; };
+    const draw = (s) => {
+      const c = s.val(), k = s.key; hide(k); if (k === me || !c) return;
+      const [o, p] = popup(); shown[k] = o; drawCard(c, !!c.id, k, p); el("button", "ปิด", p, () => hide(k));
+    };
+    on(rm.child("cards"), "child_added", draw); on(rm.child("cards"), "child_changed", draw); on(rm.child("cards"), "child_removed", (s) => hide(s.key));
+    listeners.push(() => Object.keys(shown).forEach(hide));
+  }
+  // สมัครด้วย Google ครั้งแรก ต้องตั้งชื่อก่อน
+  if (user.providerData.some((x) => x.providerId === "google.com") && user.metadata.creationTime === user.metadata.lastSignInTime) {
+    let done = ""; try { done = localStorage.getItem("xx-named-" + me); } catch (e) {}
+    if (!done) {
+      const [o, p] = popup(); o.style.zIndex = 2147481000; el("b", "ตั้งชื่อในเกมก่อนเริ่มเล่น", p);
+      const i = el("input", "", p); i.type = "text"; i.maxLength = 20; i.style.textTransform = "none";
+      el("button", "ยืนยันชื่อ", p, async () => {
+        const v = i.value.trim().slice(0, 20); if (!v) return;
+        await user.updateProfile({ displayName: v }); try { localStorage.setItem("xx-named-" + me, "1"); } catch (e) {}
+        await window.__sync?.(); location.reload();
+      });
+    }
+  }
+
   // ---------- เซิร์ฟเวอร์สาธารณะ / ส่วนตัว ----------
   let pub = false;
   const srv = db.ref("servers/" + me), count = () => Math.max(1, Object.keys(slots).length);
@@ -2769,6 +2821,7 @@ window.openLobby = (user, start) => {
     const r = room; room = null;
     if (pub) { setPub(false); await srv.remove().catch(() => {}); }
     await r.onDisconnect().cancel();
+    await r.child("cards/" + me).remove().catch(() => {});
     if (host === me) await r.remove().catch(() => {});
     else await Promise.all([r.child("slots/" + slot), r.child("pos/" + me)].map(async (x) => { await x.onDisconnect().cancel(); await x.remove().catch(() => {}); }));
   }
@@ -2793,6 +2846,7 @@ window.openLobby = (user, start) => {
       await room.child("pos/" + me).onDisconnect().remove();
     }
     back.style.display = id === me ? "none" : "";
+    cardsOn(room);
     const rm = room;
     on(rm.child("slots"), "value", (s) => {
       slots = s.val() || {}; const people = Object.values(slots);
@@ -3209,16 +3263,67 @@ window.openLobby = (user, start) => {
     $(".hb-nm").textContent = O.name || "นักเดินทาง"; $(".hb-lv").textContent = realm(big);
     $(".hb-prof .hb-bar i").style.width = ((sub + 1) / 4 * 100) + "%"; $(".hb-rn").textContent = realm(big) + " · " + SUBS[sub];
     $(".hb-realm .hb-bar i").style.width = (big / 9 * 100) + "%"; $(".hb-rs").textContent = "เส้นทางสู่ฝ่าด่านเคราะห์ " + big + "/9";
-    $(".hb-tag").textContent = O.name || "นักเดินทาง";
+    $(".hb-tag").textContent = (title() ? "「" + title() + "」 " : "") + (O.name || "นักเดินทาง");
     const done = D.miss.filter((k) => D.claim[k]).length; $(".hb-ms").textContent = "รับรางวัลแล้ว " + done + "/3";
     const di = (D.streak - 1) % 7; $(".hb-lgs").textContent = D.lclaim === D.day ? "รับของวันนี้แล้ว · ต่อเนื่อง " + D.streak + " วัน" : "วันนี้ยังไม่ได้รับ!";
     $(".hb-ss").textContent = "ล็อกอินต่อเนื่อง " + D.streak + " วัน"; $(".hb-streak .hb-bar i").style.width = ((di + 1) / 7 * 100) + "%";
   }
+  const who = () => { try { return firebase.auth().currentUser; } catch (e) { return null; } };
+  const avKey = () => "xx-av-" + (who()?.uid || "guest");
+  function paintAv() {
+    let src = ""; try { src = localStorage.getItem(avKey()) || ""; } catch (e) {}
+    const a = root && root.querySelector(".hb-av"); if (!a || !src) return;
+    a.textContent = ""; a.style.background = `url(${src}) center/cover`;
+  }
+  const TITLES = [["ผู้เริ่มฝึกตน", 1], ["นักพรตพเนจร", 2], ["ผู้พิชิตป่า", 3], ["เซียนกระบี่", 5], ["จอมเซียน", 7], ["เทพอมตะ", 9]];
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (e) {} return ""; };
+  const title = () => ls("xx-titleon") === "0" ? "" : ls("xx-title") || TITLES[0][0];
+  window.xxCard = () => {
+    const s0 = sv0(), u = who(), got = s0.got || [0, 0, 0, 0];
+    return { n: O.name || "นักเดินทาง", r: realm(s0.big || 1) + " · " + SUBS[s0.sub || 0], t: title(),
+      id: u ? u.uid : "", code: u ? u.uid.slice(0, 8).toUpperCase() : "",
+      d: u ? new Date(u.metadata.creationTime).toLocaleDateString("th-TH", { dateStyle: "long" }) : "",
+      x: "🪙 " + D.coin + " 💎 " + (got[2] || 0) + " 🔥 " + D.streak + " วัน 📋 " + D.miss.filter((k) => D.claim[k]).length + "/3" };
+  };
   function openProfile() {
     const s0 = sv0(), big = s0.big || 1, sub = s0.sub || 0, got = s0.got || [0, 0, 0, 0];
     const ov = document.createElement("div"), p = document.createElement("div"); ov.className = "xxov"; p.className = "xxp"; ov.appendChild(p);
     const line = (t) => { const d = document.createElement("div"); d.textContent = t; p.appendChild(d); };
-    line("👤 " + (O.name || "นักเดินทาง"));
+    const u = who(), btn = (t, fn) => { const b = document.createElement("button"); b.textContent = t; b.onclick = fn; p.appendChild(b); return b; };
+    line("🪪 ป้ายประจำตัวผู้เล่น");
+    const img = document.createElement("img"); img.style.cssText = "width:96px;height:96px;border-radius:50%;object-fit:cover;align-self:center;background:#fff2"; p.appendChild(img);
+    try { img.src = localStorage.getItem(avKey()) || ""; } catch (e) {}
+    const file = document.createElement("input"); file.type = "file"; file.accept = "image/*"; file.style.display = "none"; p.appendChild(file);
+    btn("📷 เปลี่ยนรูปโปรไฟล์", () => file.click());
+    file.onchange = () => {
+      const f = file.files[0]; if (!f) return;
+      const pic = new Image(), url = URL.createObjectURL(f);
+      pic.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = 128;
+        const m = Math.min(pic.width, pic.height); c.getContext("2d").drawImage(pic, (pic.width - m) / 2, (pic.height - m) / 2, m, m, 0, 0, 128, 128);
+        URL.revokeObjectURL(url); img.src = c.toDataURL("image/jpeg", 0.8);
+        try { localStorage.setItem(avKey(), img.src); paintAv(); } catch (e) { alert("บันทึกรูปไม่ได้"); }
+        const me = who(); if (me) firebase.database().ref("avatars/" + me.uid).set(img.src).catch(() => alert("เพื่อนจะยังไม่เห็นรูป (ตรวจ Rules ของ avatars)"));
+      };
+      pic.onerror = () => alert("ใช้รูปนี้ไม่ได้"); pic.src = url;
+    };
+    line("👤 ชื่อ: " + (O.name || "นักเดินทาง"));
+    if (u) {
+      line("🆔 ไอดี: " + u.uid);
+      line("🤝 รหัสเพิ่มเพื่อน: " + u.uid.slice(0, 8).toUpperCase());
+      line("📅 เข้าร่วมเมื่อ: " + new Date(u.metadata.creationTime).toLocaleDateString("th-TH", { dateStyle: "long" }));
+      btn("✏️ แก้ไขชื่อ", async () => {
+        const v = (prompt("ชื่อใหม่ (ไม่เกิน 20 ตัว)", O.name || "") || "").trim().slice(0, 20); if (!v) return;
+        try { await u.updateProfile({ displayName: v }); await window.__sync?.(); location.reload(); } catch (e) { alert("เปลี่ยนชื่อไม่สำเร็จ"); }
+      });
+    } else line("เล่นแบบไม่มีบัญชี: สมัครก่อนจึงมีไอดีและรหัสเพื่อน");
+    p.style.wordBreak = "break-all";
+    line("🏷 ฉายา (ปลดล็อกตามขั้นฝึกตน)");
+    const sel = document.createElement("select"); p.appendChild(sel);
+    TITLES.filter((t) => (sv0().big || 1) >= t[1]).forEach(([t]) => { const o = document.createElement("option"); o.textContent = o.value = t; sel.appendChild(o); });
+    sel.value = ls("xx-title") || TITLES[0][0]; sel.onchange = () => { ls("xx-title", sel.value); refresh(); };
+    const tb = btn("", () => { ls("xx-titleon", ls("xx-titleon") === "0" ? "1" : "0"); tl(); refresh(); });
+    const tl = () => { tb.textContent = ls("xx-titleon") === "0" ? "ฉายา: ปิดอยู่" : "ฉายา: แสดงอยู่"; }; tl();
     line("ขั้น: " + realm(big) + " · " + SUBS[sub]);
     line("ด่านเคราะห์: " + big + "/9");
     line("🪙 เหรียญ: " + D.coin + "   💎 แร่: " + (got[2] || 0));
@@ -3348,7 +3453,11 @@ window.openLobby = (user, start) => {
 <div class="hb hb-tip">ฝึกตน เอาตัวรอด สำรวจป่า</div></div>`);
     root.onclick = (e) => { const t = e.target.closest("[data-a]"); if (t) t.dataset.a === "prof" ? openProfile() : act(t.dataset.a); };
     ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"].forEach((e) => root.addEventListener(e, (ev) => ev.stopPropagation()));
-    document.body.appendChild(root); refresh(); lobby3d($(".hb-3d")); XX.music.play();
+    document.body.appendChild(root); refresh(); paintAv();
+    if (who()) firebase.database().ref("avatars/" + who().uid).get().then((v) => {
+      let local = ""; try { local = localStorage.getItem(avKey()) || ""; if (v.val()) localStorage.setItem(avKey(), v.val()); } catch (e) {}
+      if (v.val()) paintAv(); else if (local) return firebase.database().ref("avatars/" + who().uid).set(local);
+    }).catch(() => {}); lobby3d($(".hb-3d")); XX.music.play();
   };
   window.hubHide = () => { if (root) root.style.display = "none"; XX.music.stop(); };
   window.hubShow = () => { if (root) { root.style.display = ""; refresh(); XX.music.play(); } };
