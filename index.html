@@ -2654,6 +2654,7 @@ window.openLobby = (user, start) => {
   });
   rows("friends/" + me, list, (id, name, r) => {
     el("button", "ชวน", r, async () => { await db.ref(`invites/${id}/${me}`).set(myName); say("ชวนแล้ว"); });
+    el("button", "⚔ ขอพันธมิตร", r, async () => { await db.ref(`allyReq/${id}/${me}`).set(myName); say("ส่งคำขอพันธมิตรแล้ว"); });
     el("button", "ลบ", r, () => db.ref().update({ [`friends/${me}/${id}`]: null, [`friends/${id}/${me}`]: null }));
   });
   rows("invites/" + me, invs, (id, name, r) => {
@@ -2661,10 +2662,82 @@ window.openLobby = (user, start) => {
     el("button", "เข้าร่วม", r, async () => { await db.ref(`invites/${me}/${id}`).remove(); await enter(id); });
   });
 
+  // ---------- พันธมิตรถาวร (ขอได้แม้ไม่อยู่ห้องเดียวกัน) ----------
+  let gal = {};
+  el("b", "คำขอพันธมิตร", box); const aReqs = el("div", "", box);
+  el("b", "พันธมิตรของฉัน", box); const aList = el("div", "", box);
+  rows("allyReq/" + me, aReqs, (id, name, r) => {
+    el("button", "รับ", r, () => db.ref().update({ [`gally/${me}/${id}`]: name, [`gally/${id}/${me}`]: myName, [`allyReq/${me}/${id}`]: null }));
+    el("button", "ปฏิเสธ", r, () => db.ref(`allyReq/${me}/${id}`).remove());
+  });
+  rows("gally/" + me, aList, (id, name, r) => {
+    el("button", "ยกเลิก", r, () => db.ref().update({ [`gally/${me}/${id}`]: null, [`gally/${id}/${me}`]: null }));
+  });
+  db.ref("gally/" + me).on("value", (s) => { gal = s.val() || {}; });
+
+  // ---------- แชทหน้าล็อบบี้: โลก / เพื่อน / ทีม ----------
+  const cbtn = el("button", "💬 แชท", document.body), cbox = el("div", "", document.body); cbox.className = "mp"; stop(cbox); stop(cbtn);
+  cbtn.style.cssText = "position:fixed;left:8px;bottom:70px;z-index:10002;padding:9px 14px;border:0;border-radius:10px;background:#ffd166;color:#123b36;font-weight:bold;display:none";
+  cbox.style.cssText = "position:fixed;left:8px;bottom:116px;z-index:10002;width:min(300px,80vw);display:none;background:#000d";
+  const tabs = el("div", "", cbox), clog = el("div", "", cbox), cinp = el("input", "", cbox);
+  clog.className = "log"; clog.style.height = "130px"; cinp.maxLength = 120; cinp.placeholder = "พิมพ์แล้วกด Enter";
+  let tab = "world", cref = null, chatOpen = false;
+  function openTab(t) {
+    tab = t; cref?.off(); cref = null; clog.replaceChildren();
+    [...tabs.children].forEach((b) => b.style.opacity = b.dataset.t === t ? 1 : .5);
+    if (t === "team" && !room) return el("div", "ยังไม่ได้อยู่ในห้อง", clog);
+    cref = t === "world" ? db.ref("wchat") : t === "friend" ? db.ref("fchat/" + me) : room.child("chat");
+    cref.limitToLast(30).on("child_added", (s) => { const m = s.val(); el("div", m.n + ": " + m.t, clog); clog.scrollTop = clog.scrollHeight; }, () => el("div", "โหลดแชทไม่ได้ (ตรวจ Rules)", clog));
+  }
+  [["world", "🌍 โลก"], ["friend", "👥 เพื่อน"], ["team", "⚔ ทีม"]].forEach(([t, n]) => { el("button", n, tabs, () => openTab(t)).dataset.t = t; });
+  cinp.onkeydown = async (e) => {
+    const t = cinp.value.trim(); if (e.key !== "Enter" || !t) return; cinp.value = "";
+    const m = { n: myName, u: me, t: t.slice(0, 120), at: firebase.database.ServerValue.TIMESTAMP };
+    try {
+      if (tab === "world") await db.ref("wchat").push(m);
+      else if (tab === "team") await room?.child("chat").push(m);
+      else {
+        const ids = Object.keys((await db.ref("friends/" + me).get()).val() || {});
+        await Promise.all([me, ...ids].map((id) => db.ref("fchat/" + id).push(m)));
+      }
+    } catch (err) { el("div", "ส่งไม่สำเร็จ (ตรวจ Rules)", clog); }
+  };
+  cbtn.onclick = () => { chatOpen = !chatOpen; if (chatOpen) openTab(tab); };
+  setInterval(() => {
+    const h = document.getElementById("hub"), show = !!h && h.style.display !== "none";
+    cbtn.style.display = show ? "" : "none"; cbox.style.display = show && chatOpen ? "" : "none";
+  }, 300);
+  const since = Date.now() - 30000;
+  db.ref("announce").limitToLast(1).on("child_added", (s) => {
+    const a = s.val(); if (!a || a.at < since) return;
+    const n = el("div", "", document.body); n.className = "xxtoast"; el("b", "📢 ประกาศจากแอดมิน", n); el("div", a.t, n);
+    n.onclick = () => n.remove(); setTimeout(() => n.remove(), 10000);
+  });
+
+  // ---------- เซิร์ฟเวอร์สาธารณะ / ส่วนตัว ----------
+  let pub = false;
+  const srv = db.ref("servers/" + me), count = () => Math.max(1, Object.keys(slots).length);
+  const pubBtn = el("button", "🔒 ห้องส่วนตัว (กดเพื่อเปิดสาธารณะ)", box, async () => {
+    if (host !== me) return say("เฉพาะเจ้าของห้องเท่านั้น");
+    if (pub) { await srv.remove(); setPub(false); }
+    else { await srv.onDisconnect().remove(); await srv.set({ name: myName, n: count() }); setPub(true); }
+  });
+  function setPub(v) { pub = v; pubBtn.textContent = v ? "🌐 ห้องสาธารณะ (กดเพื่อปิด)" : "🔒 ห้องส่วนตัว (กดเพื่อเปิดสาธารณะ)"; }
+  el("b", "เซิร์ฟเวอร์สาธารณะ", box); const servers = el("div", "", box);
+  db.ref("servers").on("value", (s) => {
+    servers.replaceChildren();
+    const all = Object.entries(s.val() || {}).filter(([id]) => id !== me);
+    if (!all.length) el("p", "ยังไม่มีใครเปิด", servers);
+    all.forEach(([id, v]) => {
+      const r = el("p", `ห้อง ${id.slice(0, 8).toUpperCase()} · ${v.name} · ${v.n}/4 `, servers);
+      if (v.n < 4) el("button", "เข้า", r, () => enter(id)); else r.append("(เต็ม)");
+    });
+  }, () => { servers.textContent = "โหลดรายการไม่ได้ (ต้องตั้ง Rules ของ servers)"; });
+
   // ---------- ห้อง ----------
   let host, room, slot, playing = false, slots = {}, allies = {}, posData = {}, swingN = 0, listeners = [];
   const seenD = new Set(), others = {}, r2 = (v) => Math.round(v * 100) / 100;
-  const isAlly = (u) => !!(allies[me]?.[u] && allies[u]?.[me]);
+  const isAlly = (u) => !!(gal[u] || (allies[me]?.[u] && allies[u]?.[me]));
   const on = (ref, ev, fn) => { ref.on(ev, fn); listeners.push(() => ref.off(ev, fn)); };
   const tgl = el("button", "💬", document.body, () => { pn.style.display = pn.style.display === "none" ? "" : "none"; }); tgl.id = "mpt"; tgl.style.display = "none";
   const feed = el("div", "", document.body); feed.id = "mpf";
@@ -2673,6 +2746,7 @@ window.openLobby = (user, start) => {
     listeners.forEach((f) => f()); listeners = [];
     if (!room) return;
     const r = room; room = null;
+    if (pub) { setPub(false); await srv.remove().catch(() => {}); }
     await r.onDisconnect().cancel();
     if (host === me) await r.remove().catch(() => {});
     else await Promise.all([r.child("slots/" + slot), r.child("pos/" + me)].map(async (x) => { await x.onDisconnect().cancel(); await x.remove().catch(() => {}); }));
@@ -2701,6 +2775,7 @@ window.openLobby = (user, start) => {
     const rm = room;
     on(rm.child("slots"), "value", (s) => {
       slots = s.val() || {}; const people = Object.values(slots);
+      if (pub && host === me) srv.update({ n: count() }).catch(() => {});
       if (host !== me) {
         if (!people.some((p) => p.uid === host)) return gone("หัวหน้าห้องปิดห้องแล้ว");
         if (!people.some((p) => p.uid === me)) return gone("คุณถูกเตะออกจากห้อง");
@@ -2883,7 +2958,7 @@ window.openLobby = (user, start) => {
     else if (v.c === "kick") gone("ถูกแอดมินเตะออกจากห้อง");
     else if (v.c === "env") ENV.cmd(v);
   }
-  const ADMIN_PASS = "winx1404";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
+  const ADMIN_PASS = "immortalx-admin";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
   function initAdmin() {
     MP.admin = true;
     let unlocked = false, view = -1; const opened = new Set();
@@ -2916,6 +2991,9 @@ window.openLobby = (user, start) => {
     bt("ประกาศ", () => { if (txt.value.trim()) send("msg", { m: txt.value.trim().slice(0, 100) }); });
     bt("เตะออก", () => send("kick"));
     bt(() => "อมตะ: " + (MP.god ? "เปิด" : "ปิด"), () => { MP.god = !MP.god; draw(); });
+    const an = el("input", ""); an.placeholder = "ข้อความแจ้งเตือนทุกคน"; an.maxLength = 120;
+    cat("📢 แจ้งเตือนทั้งเกม", { inputs: [an] });
+    bt("ส่งแจ้งเตือน", () => { const t = an.value.trim(); if (!t) return; db.ref("announce").push({ t: t.slice(0, 120), u: me, at: firebase.database.ServerValue.TIMESTAMP }).then(() => { an.value = ""; banner("✅ ส่งแล้ว"); }).catch(() => banner("❌ ส่งไม่ได้ (ตรวจ Rules)")); });
     cat("📏 ขนาดตัว", { sel: 1, inputs: [kI] });
     bt("ตัวใหญ่", () => send("scale", { n: 3 })); bt("ตัวเล็ก", () => send("scale", { n: 0.4 })); bt("ขนาดปกติ", () => send("scale", { n: 1 }));
     bt("📏 ตั้งตามช่อง", () => send("scale", { n: Math.max(0.3, Math.min(4, +kI.value || 1)) }));
@@ -2931,6 +3009,15 @@ window.openLobby = (user, start) => {
     cat("📍 วาปไปจุดต่างๆ");
     Object.entries(window.XXPOI || {}).forEach(([t, xz]) => bt("📍 " + t, () => P().set(xz[0], 0, xz[1])));
     cat("🚪 เข้าห้องผู้เล่น", { inputs: [ci] });
+    bt("📋 ดูเซิร์ฟเวอร์", async () => {
+      const all = Object.entries((await db.ref("servers").get()).val() || {});
+      adm.style.display = "none";
+      const ov = el("div", "", document.body), p = el("div", "", ov); ov.className = "xxov"; p.className = "xxp"; stop(ov);
+      el("b", "เซิร์ฟเวอร์สาธารณะ " + all.length + " ห้อง", p);
+      all.forEach(([id, v]) => el("button", `เข้า ${id.slice(0, 8).toUpperCase()} · ${v.name} · ${v.n}/4`, p, async () => { ov.remove(); await enter(id); }));
+      el("button", "ออกจากห้อง (กลับห้องตัวเอง)", p, async () => { ov.remove(); await enter(me); });
+      el("button", "ปิด", p, () => ov.remove());
+    });
     bt("เข้าห้อง", async () => { const id = (await db.ref("codes/" + ci.value.trim().toUpperCase()).get()).val(); if (!id) return say("ไม่พบรหัส"); adm.style.display = "none"; await enter(id); });
     setInterval(() => { const G = runtimeScene.__xx; if (MP.god && G && G.S.hp < 50) G.S.hp = 1e9; }, 200);
 
@@ -3106,6 +3193,20 @@ window.openLobby = (user, start) => {
     const di = (D.streak - 1) % 7; $(".hb-lgs").textContent = D.lclaim === D.day ? "รับของวันนี้แล้ว · ต่อเนื่อง " + D.streak + " วัน" : "วันนี้ยังไม่ได้รับ!";
     $(".hb-ss").textContent = "ล็อกอินต่อเนื่อง " + D.streak + " วัน"; $(".hb-streak .hb-bar i").style.width = ((di + 1) / 7 * 100) + "%";
   }
+  function openProfile() {
+    const s0 = sv0(), big = s0.big || 1, sub = s0.sub || 0, got = s0.got || [0, 0, 0, 0];
+    const ov = document.createElement("div"), p = document.createElement("div"); ov.className = "xxov"; p.className = "xxp"; ov.appendChild(p);
+    const line = (t) => { const d = document.createElement("div"); d.textContent = t; p.appendChild(d); };
+    line("👤 " + (O.name || "นักเดินทาง"));
+    line("ขั้น: " + realm(big) + " · " + SUBS[sub]);
+    line("ด่านเคราะห์: " + big + "/9");
+    line("🪙 เหรียญ: " + D.coin + "   💎 แร่: " + (got[2] || 0));
+    line("🔥 ล็อกอินต่อเนื่อง: " + D.streak + " วัน");
+    line("📋 ภารกิจวันนี้: " + D.miss.filter((k) => D.claim[k]).length + "/3");
+    const x = document.createElement("button"); x.textContent = "ปิด"; x.onclick = () => ov.remove(); p.appendChild(x);
+    ["pointerdown", "pointerup"].forEach((e) => ov.addEventListener(e, (ev) => ev.stopPropagation()));
+    document.body.appendChild(ov);
+  }
   function openMissions() {
     roll();
     const rows = D.miss.map((k) => POOL.find((m) => m.k === k)).map((m) => {
@@ -3211,20 +3312,20 @@ window.openLobby = (user, start) => {
   window.openHub = (o) => {
     O = o || {}; roll(); login(); root?.remove();
     root = h(`<div id="hub"><canvas class="hb-3d"></canvas>
-<div class="hb hb-prof hb-card"><div class="hb-av">🧘</div><div style="flex:1"><div class="hb-nm"></div><small class="hb-lv"></small><div class="hb-bar"><i></i></div></div></div>
+<div class="hb hb-prof hb-card hb-tap" data-a="prof"><div class="hb-av">🧘</div><div style="flex:1"><div class="hb-nm"></div><small class="hb-lv"></small><div class="hb-bar"><i></i></div></div></div>
 <div class="hb hb-realm hb-card"><div class="hb-medal">⚜</div><div style="flex:1"><b class="hb-rn"></b><div class="hb-bar"><i></i></div><small class="hb-rs"></small></div></div>
 <div class="hb hb-miss hb-card hb-tap" data-a="miss"><div>📋</div><div><b>ภารกิจประจำวัน</b><br><small class="hb-ms"></small></div><span>›</span></div>
 <div class="hb hb-streak hb-card hb-tap" data-a="login"><div>🔥</div><div style="flex:1"><b class="hb-ss"></b><div class="hb-bar"><i></i></div></div><span>›</span></div>
 <div class="hb hb-cur"><span>🪙 <b class="hb-coin"></b></span><span>💎 <b class="hb-ore"></b></span></div>
-<div class="hb hb-ico"><button data-a="mail">✉</button><button data-a="music">🎵</button><button data-a="set">⚙</button><button data-a="stat">📊</button></div>
+<div class="hb hb-ico"><button data-a="mail">✉</button><button data-a="set">⚙</button><button data-a="stat">📊</button></div>
 <div class="hb hb-ev hb-card hb-tap" data-a="mail"><b>🏔 สำรวจImmortalX</b><small>ใหม่! ภูเขา แม่น้ำ ดำน้ำ ตกปลา</small></div>
 <div class="hb hb-lg hb-card hb-tap" data-a="login"><span>🎁</span><div><b>รางวัลล็อกอิน</b><small class="hb-lgs"></small></div></div>
 <div class="hb hb-store hb-card hb-tap" data-a="store"><b>🛒 ร้านค้า ›</b></div>
-<div class="hb hb-chr"><div class="hb-tag"></div></div>
-<div class="hb hb-modes"><button class="on" data-a="solo">🧘 เดี่ยว</button><button data-a="team">👥 ห้องเพื่อน</button><button data-a="code">🎁 โค้ด</button></div>
+<div class="hb hb-chr"><div class="hb-tag" data-a="prof" style="pointer-events:auto;cursor:pointer"></div></div>
+<div class="hb hb-modes"><button class="on" data-a="solo">🧘 เดี่ยว</button><button data-a="team">👥 ห้องเพื่อน</button></div>
 <button class="hb hb-start" data-a="start">เริ่มเกม</button>
 <div class="hb hb-tip">ฝึกตน เอาตัวรอด สำรวจป่า</div></div>`);
-    root.onclick = (e) => { const t = e.target.closest("[data-a]"); if (t) act(t.dataset.a); };
+    root.onclick = (e) => { const t = e.target.closest("[data-a]"); if (t) t.dataset.a === "prof" ? openProfile() : act(t.dataset.a); };
     ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"].forEach((e) => root.addEventListener(e, (ev) => ev.stopPropagation()));
     document.body.appendChild(root); refresh(); lobby3d($(".hb-3d")); XX.music.play();
   };
