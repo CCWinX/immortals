@@ -2958,7 +2958,7 @@ window.openLobby = (user, start) => {
     else if (v.c === "kick") gone("ถูกแอดมินเตะออกจากห้อง");
     else if (v.c === "env") ENV.cmd(v);
   }
-  const ADMIN_PASS = "immortalx-admin";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
+  const ADMIN_PASS = "admin-winx";   // เปลี่ยนรหัสแอดมินตรงนี้ (ความปลอดภัยจริงอยู่ที่ Firebase Rules: admins/<uid> = true)
   function initAdmin() {
     MP.admin = true;
     let unlocked = false, view = -1; const opened = new Set();
