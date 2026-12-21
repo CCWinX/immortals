@@ -1,6 +1,9 @@
 <!doctype html>
 <html lang="th"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<style>html,body{margin:0;height:100%;height:100dvh;overflow:hidden;overscroll-behavior:none}</style>
 <title>ImmortalX</title>
 <meta name="theme-color" content="#a9d6cf">
 <link rel="manifest" href="manifest.webmanifest">
@@ -955,6 +958,7 @@ if (!runtimeScene.__xx) {
     const d = document.createElement("div");
     d.textContent = text;
     d.style.cssText = "position:absolute;display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff8;background:#0006;color:#fff;font:bold 15px sans-serif;touch-action:none;" + css;
+    d.style.scale = Math.min(innerWidth, innerHeight) < 600 ? "0.72" : "0.9";
     root.appendChild(d);
     return d;
   }
@@ -991,9 +995,23 @@ if (!runtimeScene.__xx) {
   // ---------- อาวุธ ----------
   const names = ["กระบี่", "หอก", "พลังวิญญาณ", "มือเปล่า", "ธนู"];
   const weapons = names.map(() => { const g = new THREE.Group(); g.position.y = -0.38; armR.userData.low.add(g); return g; });
-  add(box(0.07, 0.07, 0.25), 0x6b4a2f, 0, 0, 0, weapons[0]);
-  add(box(0.24, 0.08, 0.06), 0xe0b64a, 0, 0, 0.14, weapons[0]);
-  add(box(0.04, 0.12, 1.1), 0x9fe8ff, 0, 0, 0.72, weapons[0], true);
+  // กระบี่ตามแบบวาด: ด้ามพันสองช่วง โกร่งสี่เหลี่ยม ใบยาวเรียวปลายแหลม + ฝักมีปลอกหัวท้ายและห่วงคาด
+  const hilt = (g) => {
+    add(box(0.065, 0.075, 0.34), 0x3b2a1e, 0, 0, -0.02, g);
+    for (const z of [-0.12, -0.04, 0.06]) add(box(0.075, 0.085, 0.025), 0xe0b64a, 0, 0, z, g);
+    add(box(0.08, 0.09, 0.05), 0xe0b64a, 0, 0, -0.21, g);
+    add(box(0.11, 0.24, 0.07), 0xe0b64a, 0, 0, 0.18, g);
+  };
+  const scabbard = (g) => {
+    add(box(0.07, 0.13, 1.14), 0x23303a, 0, 0, 0.79, g);
+    for (const z of [0.25, 1.33]) add(box(0.085, 0.145, 0.1), 0xe0b64a, 0, 0, z, g);
+    add(box(0.1, 0.16, 0.05), 0xe0b64a, 0, 0, 0.66, g);
+  };
+  hilt(weapons[0]);
+  add(box(0.028, 0.09, 1.04), 0x9fe8ff, 0, 0, 0.73, weapons[0], true);
+  add(box(0.028, 0.064, 0.064), 0x9fe8ff, 0, 0, 1.25, weapons[0], true).rotation.x = Math.PI / 4;
+  const scab = new THREE.Group(); scab.position.y = -0.38; scab.rotation.x = 2.34; armL.userData.low.add(scab); scabbard(scab); scab.visible = false;
+  const hip = new THREE.Group(); hilt(hip); scabbard(hip); S.scab = scab; S.hip = hip;
   add(box(0.06, 0.06, 2), 0x8a5a36, 0, 0, 0.4, weapons[1]);
   add(box(0.1, 0.16, 0.4), 0xdfe8ee, 0, 0, 1.55, weapons[1], true);
   add(ball(0.18), 0x7ff6ff, 0, -0.1, 0.05, weapons[2], true);
@@ -1128,11 +1146,11 @@ if (!runtimeScene.__xx) {
     root.appendChild(d); nums.push({ d, o, t: 0, ox: rand(-20, 20) });
   }
   S.onHit = (w) => {
-    const a = player.rotation.y, range = [2.4, 3.2, 14, 1.8, 18][w] * Math.max(0.6, player.scale.x);
-    if (w !== 2 && w !== 4 && player.position.y > 3) return;
+    const a = player.rotation.y, range = [2, 2.6, 12, 1.5, 16][w] * Math.max(0.6, player.scale.x);
+    if (w !== 2 && w !== 4 && player.position.y - window.XXH(player.position.x, player.position.z) > 3) return;
     for (const b of beasts) {
       const dx = b.position.x - player.position.x, dz = b.position.z - player.position.z, d = Math.hypot(dx, dz);
-      if (b.userData.hp <= 0 || d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
+      if (b.userData.hp <= 0 || d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.8) continue;
       const dm = w === 3 ? 1 : 2, u = b.userData, ar = u.armor ?? 2, ab = Math.min(ar, dm), tr = dm - ab;
       if (window.MP?.guest) { if (tr && u.hp - tr <= 0) gain(10); MP.hit(beasts.indexOf(b), dm); continue; }
       u.armor = ar - ab; u.hp -= tr;                // เกราะรับก่อน ส่วนที่เกินเป็นความเสียหายจริง
@@ -1163,7 +1181,10 @@ if (!runtimeScene.__xx) {
   const medBtn = ui("สมาธิ", "left:10px;top:232px;width:66px;height:52px;border-radius:12px");
   tap(medBtn, () => S.med = !S.med);
   window.addEventListener("keydown", (e) => { if (e.code === "KeyX" && !e.repeat) S.med = !S.med; });
-  let shown = "";
+  let shown = "", hudOpen = false;
+  const hudFold = () => { hud.style.maxHeight = hudOpen ? "none" : "58px"; hud.style.overflow = "hidden"; };
+  hud.style.zoom = Math.min(innerWidth, innerHeight) < 600 ? "0.7" : "0.85"; hud.style.pointerEvents = "auto"; hud.style.cursor = "pointer"; hudFold();
+  hud.addEventListener("pointerdown", (e) => { e.stopPropagation(); hudOpen = !hudOpen; hudFold(); });
   S.live = (dt, moving) => {
     S.extra(dt, moving);
     const y = player.position.y;
@@ -1812,13 +1833,13 @@ if (!runtimeScene.__xx) {
     solids[i][3] = 0; if (f.stump) scene.remove(f.stump); felled.delete(i);
   }
   function harvest(w) {                             // ต่อยต้นไม้ / ขุดหิน
-    if (w === 2 || w === 4 || player.position.y > 3) return;
-    const a = player.rotation.y, px = player.position.x, pz = player.position.z, now = performance.now() / 1000, range = 3.4 * Math.max(0.6, player.scale.x);
+    if (w === 2 || w === 4 || player.position.y - H(player.position.x, player.position.z) > 3) return;
+    const a = player.rotation.y, px = player.position.x, pz = player.position.z, now = performance.now() / 1000, range = 2.6 * Math.max(0.6, player.scale.x);
     let best = -1, bd = range;
     for (let i = 0; i < solids.length; i++) {
       const q = solids[i]; if (!q[4] || felled.has(i)) continue;
       const dx = q[0] - px, dz = q[1] - pz, dd = Math.hypot(dx, dz), d = dd - q[2];
-      if (d > bd || d < -1 || (dx * Math.sin(a) + dz * Math.cos(a)) / (dd || 1) < 0.5) continue;
+      if (d > bd || d < -1 || (dx * Math.sin(a) + dz * Math.cos(a)) / (dd || 1) < 0.7) continue;
       best = i; bd = d;
     }
     if (best < 0) return;
@@ -1834,12 +1855,12 @@ if (!runtimeScene.__xx) {
     dep.set(best, st);
   }
   function hunt(w) {                                // ล่ากวาง แพะ เป็ด
-    const a = player.rotation.y, px = player.position.x, pz = player.position.z, range = [2.4, 3.2, 14, 1.8, 18][w] * Math.max(0.6, player.scale.x);
+    const a = player.rotation.y, px = player.position.x, pz = player.position.z, range = [2, 2.6, 12, 1.5, 16][w] * Math.max(0.6, player.scale.x);
     if (player.position.y > 3 && w !== 2 && w !== 4) return;
     for (const c of crit) {
       if (c.dead || !c.g.visible) continue;
       const dx = c.g.position.x - px, dz = c.g.position.z - pz, d = Math.hypot(dx, dz);
-      if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
+      if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.8) continue;
       const dm = w === 3 ? 1 : 2, at = dummy(c.g.position.x, c.g.position.y + 1.8, c.g.position.z);
       c.hp = (c.hp ?? (c.kind === "duck" ? 2 : 3)) - dm; c.dir = Math.atan2(-dx, -dz); c.fl = 3;
       num(at, "-" + dm * 10, "#fca5a5", true);
@@ -1928,7 +1949,7 @@ if (!runtimeScene.__xx) {
     const p = player.position; SV.water = Math.min(100, SV.water + 30); tone(500, 300, 0.2, "sine", 0.1); hint("💧 ดื่มน้ำ");
     if (ponds.some(([px, pz, pr]) => Math.hypot(p.x - px, p.z - pz) < pr * 1.4 + 3) && Math.random() < 0.2) { DEB.poison = 25; hint("🤢 น้ำนิ่งไม่สะอาด ท้องเสียชั่วคราว"); }
   }
-  const nearDrink = () => { const p = player.position, a = player.rotation.y; return H(p.x, p.z) < WL + 0.15 || H(p.x + Math.sin(a) * 1.4, p.z + Math.cos(a) * 1.4) < WL - 0.1; };
+  const nearDrink = () => { const p = player.position, a = player.rotation.y; if (S.fly || p.y - Math.max(H(p.x, p.z), WL - 1.1) > 0.6) return false; return H(p.x, p.z) < WL + 0.15 || H(p.x + Math.sin(a) * 1.4, p.z + Math.cos(a) * 1.4) < WL - 0.1; };
   const can = (c) => Object.entries(c).every(([k, n]) => SV[k] >= n), pay = (c) => { for (const k in c) SV[k] -= c[k]; };
   function openCraft() {
     const R = [
@@ -1959,7 +1980,7 @@ if (!runtimeScene.__xx) {
   tap(act2, () => { if (act2Fn) act2Fn(); });
   const diveBtn = ui("", "left:calc(50% + 80px);top:66%;width:70px;height:48px;border-radius:24px;font-size:12px;display:none");
   let diveTxt = "";
-  tap(diveBtn, () => { if (!DIVE) { DIVE = true; S.vy = -1; } else S.rise = true; });
+  tap(diveBtn, () => { if (!DIVE) { DIVE = true; S.floating = false; S.vy = -1; } else S.rise = true; });
   // ----- ฟ้าผ่า -----
   const boltM = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xfff6a0, fog: false }));
   boltM.frustumCulled = false; boltM.visible = false; scene.add(boltM);
@@ -1989,6 +2010,9 @@ if (!runtimeScene.__xx) {
     const k = S.big >= 4 ? 0.25 : 1, hot = ENV.season === 1 ? 0.03 : 0;       // ขั้นแรกกำเนิดขึ้นไปหิวกระหายช้าลงมาก
     const pp = player.position, hh = H(pp.x, pp.z), deep = hh < WL - 1.1;
     // ดำน้ำและลมหายใจ
+    if (!deep || S.fly) S.floating = false;
+    else if (!DIVE && !S.rise && !S.floating && pp.y <= WL - 0.9) { DIVE = true; S.vy = -1; }
+    if (S.rise) S.floating = true;
     if (DIVE && !deep && !S.rise) DIVE = false;
     if (S.rise) { S.vy = 0; pp.y += 5 * dt; if (pp.y >= WL - 1.1 || !DIVE) { S.rise = false; DIVE = false; } }
     if (pp.y + 1.6 * player.scale.x < WL) { SV.air = Math.max(0, SV.air - 8 * dt); if (SV.air <= 0) { S.hp = Math.max(5, S.hp - 6 * dt); if (DIVE) S.rise = true; } } else SV.air = Math.min(100, SV.air + 30 * dt);
@@ -2181,7 +2205,7 @@ if (!runtimeScene.__xx) {
     }
   }
 
-  runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0, env: envUpdate, wet, H, gh, WL, dive: () => DIVE };
+  runtimeScene.__xx = { renderer, scene, camera, player, legL, legR, armL, armR, spirits, solids, S, w: 0, h: 0, env: envUpdate, wet, H, gh, WL, dive: () => DIVE, swim: () => !S.fly && H(player.position.x, player.position.z) < WL - 1.1 && player.position.y < WL - 0.5 };
 }
 
 // ---------- อัปเดตทุกเฟรม ----------
@@ -2334,6 +2358,16 @@ S.drop += (drop - S.drop) * Math.min(1, 18 * dt);
 S.roll += (roll - S.roll) * Math.min(1, 18 * dt);
 S.weapons[S.weapon].scale.setScalar(1);
 S.weapons[1].rotation.x = 0;
+{ // กระบี่: โจมตีแล้วชักออก (มือซ้ายถือกระบี่ มือขวาถือฝัก) เว้น 8 วินาทีจึงเก็บเข้าฝักข้างเอว
+  S.drawn = S.atk > 0 && S.weapon === 0 ? 8 : S.weapon === 0 ? Math.max(0, (S.drawn || 0) - dt) : 0;
+  const has = S.weapon === 0 && !S.fly, out = has && S.drawn > 0 && !S.busy && !S.med && S.hold < 0;
+  const leg = G.legR, body = leg.parent;
+  if (S.hip.parent !== body) { body.add(S.hip); S.hip.rotation.set(2.6, 0, 0); S.hip.scale.setScalar(0.85); }
+  S.hip.position.set(Math.abs(leg.position.x) + 0.3, leg.position.y + 0.12, 0.1);
+  S.hip.visible = has && !out; S.scab.visible = out;
+  S.weapons[0].visible = out; S.weapons[0].rotation.x = S.atk > 0 ? 0 : 0.8;
+  if (out && S.atk <= 0 && !moving) { T[4] = -0.25; T[6] = -0.5; T[5] = -0.25; T[7] = -0.5; }
+}
 if (S.draw > 0) {                                  // หยิบอาวุธจากหลัง
   const t = 1 - S.draw / 0.6;                      // ล้วงถุงข้างเอว แล้วดึงออกมา
   if (t < 0.5) { T[5] = 0.25; T[7] = -0.9; T[9] = -0.02; T[10] = 0.12; T[11] = 0.3; }
@@ -2392,6 +2426,11 @@ for (let i = S.fx.length - 1; i >= 0; i--) {
 }
 
 S.tick(dt);
+if (G.swim()) {                                   // ท่าว่ายน้ำ
+  const k = S.t * 6, m = G.player; m.rotation.order = "YXZ"; m.rotation.x = 1.15; S.swam = true;
+  G.armL.rotation.x = -1.6 + Math.sin(k) * 1.5; G.armR.rotation.x = -1.6 - Math.sin(k) * 1.5;
+  G.legL.rotation.x = Math.sin(k * 1.6) * 0.45; G.legR.rotation.x = -Math.sin(k * 1.6) * 0.45;
+} else if (S.swam) { G.player.rotation.x = 0; S.swam = false; }
 p.y += G.gh(p.x, p.z);
 
 // กล้องข้ามไหล่ขวา
@@ -2723,6 +2762,8 @@ window.openLobby = (user, start) => {
     sbtn.style.display = show && !game ? "" : "none";
     [cbtn, cbox].forEach((n) => { n.style.left = game || team ? "auto" : "8px"; n.style.right = game ? "64px" : team ? "8px" : "auto"; });
     cbtn.style.top = game ? "8px" : "auto"; cbtn.style.bottom = game ? "auto" : "70px";
+    cardBtn.style.top = game ? "8px" : "55%"; cardBtn.style.left = game ? "auto" : "8px"; cardBtn.style.right = game ? "150px" : "auto";
+    cardBtn.style.zoom = sbtn.style.zoom = cbtn.style.zoom = Math.min(innerWidth, innerHeight) < 600 ? "0.75" : "1";
     cbox.style.top = game ? "52px" : "auto"; cbox.style.bottom = game ? "auto" : "116px";
   }, 300);
   const sbtn = el("button", "🌐 เซิร์ฟเวอร์", document.body), sov = el("div", "", document.body), sp = el("div", "", sov);
@@ -2936,7 +2977,7 @@ window.openLobby = (user, start) => {
     for (const id in others) {
       if (isAlly(id)) continue;
       const g = others[id].g, dx = g.position.x - p.x, dz = g.position.z - p.z, d = Math.hypot(dx, dz);
-      if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.6) continue;
+      if (d > range || (dx * Math.sin(a) + dz * Math.cos(a)) / (d || 1) < 0.8) continue;
       const dmg = (w === 3 ? 1 : 2) * 10;
       room.child("pdmg/" + id).push({ f: me, d: dmg }); 
     }
