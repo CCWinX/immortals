@@ -1007,11 +1007,10 @@ if (!runtimeScene.__xx) {
     for (const z of [0.25, 1.33]) add(box(0.085, 0.145, 0.1), 0xe0b64a, 0, 0, z, g);
     add(box(0.1, 0.16, 0.05), 0xe0b64a, 0, 0, 0.66, g);
   };
-  hilt(weapons[0]);
+  hilt(weapons[0]); armL.userData.low.add(weapons[0]);   // armL (-x) คือมือขวาของตัวละคร
   add(box(0.028, 0.09, 1.04), 0x9fe8ff, 0, 0, 0.73, weapons[0], true);
   add(box(0.028, 0.064, 0.064), 0x9fe8ff, 0, 0, 1.25, weapons[0], true).rotation.x = Math.PI / 4;
-  const scab = new THREE.Group(); scab.position.y = -0.38; scab.rotation.x = 2.34; armL.userData.low.add(scab); scabbard(scab); scab.visible = false;
-  const hip = new THREE.Group(); hilt(hip); scabbard(hip); S.scab = scab; S.hip = hip;
+  const hip = new THREE.Group(), hipHilt = new THREE.Group(); hip.add(hipHilt); hilt(hipHilt); scabbard(hip); S.hip = hip; S.hipHilt = hipHilt;
   add(box(0.06, 0.06, 2), 0x8a5a36, 0, 0, 0.4, weapons[1]);
   add(box(0.1, 0.16, 0.4), 0xdfe8ee, 0, 0, 1.55, weapons[1], true);
   add(ball(0.18), 0x7ff6ff, 0, -0.1, 0.05, weapons[2], true);
@@ -2362,11 +2361,14 @@ S.weapons[1].rotation.x = 0;
   S.drawn = S.atk > 0 && S.weapon === 0 ? 8 : S.weapon === 0 ? Math.max(0, (S.drawn || 0) - dt) : 0;
   const has = S.weapon === 0 && !S.fly, out = has && S.drawn > 0 && !S.busy && !S.med && S.hold < 0;
   const leg = G.legR, body = leg.parent;
-  if (S.hip.parent !== body) { body.add(S.hip); S.hip.rotation.set(2.6, 0, 0); S.hip.scale.setScalar(0.85); }
-  S.hip.position.set(Math.abs(leg.position.x) + 0.3, leg.position.y + 0.12, 0.1);
-  S.hip.visible = has && !out; S.scab.visible = out;
-  S.weapons[0].visible = out; S.weapons[0].rotation.x = S.atk > 0 ? 0 : 0.8;
-  if (out && S.atk <= 0 && !moving) { T[4] = -0.25; T[6] = -0.5; T[5] = -0.25; T[7] = -0.5; }
+  if (S.hip.parent !== body) { body.add(S.hip); S.hip.rotation.set(2.75, 0, 0); S.hip.scale.setScalar(0.75); }
+  const arm = G.armR, half = Math.abs(arm.position.x) * 0.8;   // ชิดข้างลำตัว
+  S.hip.position.set(half, leg.position.y + 0.2, 0.05);
+  S.hip.visible = S.weapon === 0 && !S.fly; S.hipHilt.visible = !out;
+  S.weapons[0].visible = out; S.w0y ??= S.weapons[0].position.y; S.weapons[0].position.y = S.w0y + 0.26;   // ยกให้ด้ามแตะมือ
+  S.weapons[0].rotation.y = out && S.atk <= 0 && moving ? -0.22 + Math.sin(performance.now() / 160) * 0.04 : 0;   // เดินถือกระบี่: ปลายกระบี่เบนไปทางขวา ~12°
+  S.weapons[0].rotation.x = 0;   // ใบกระบี่ชี้ไปข้างหน้าขนานพื้นเมื่อแขนปล่อยตรง
+  if (out && S.atk <= 0) { T[4] = moving ? T[4] * 0.2 : 0; T[6] = 0; T[8] = moving ? -0.2 : -0.05; }   // ถือกระบี่พร้อมโจมตี: มือขวานิ่ง เดินแกว่งแค่นิดเดียว   // แขนตรงข้างลำตัว กำด้ามไว้ในกำปั้น ใบกระบี่ชี้ไปข้างหน้าขนานพื้น
 }
 if (S.draw > 0) {                                  // หยิบอาวุธจากหลัง
   const t = 1 - S.draw / 0.6;                      // ล้วงถุงข้างเอว แล้วดึงออกมา
@@ -2401,6 +2403,9 @@ if (S.atk > 0) {                                   // ง้างแล้ว�
     T[4] = T[5] = wind ? -0.8 : -1.55; T[6] = T[7] = wind ? -1.5 : 0;
     T[8] = wind ? 0.3 : -0.1; T[9] = -T[8]; T[10] = wind ? -0.12 : 0.18; T[11] = 0;
   }
+}
+if (S.weapon === 0 && (S.atk > 0 || S.draw > 0)) {   // ใช้กระบี่: สลับท่าแขนให้มือขวาเป็นมือโจมตี
+  [T[4], T[5]] = [T[5], T[4]]; [T[6], T[7]] = [T[7], T[6]]; [T[8], T[9]] = [-T[9], -T[8]]; T[11] = -T[11];
 }
 S.pose ||= T.slice();
 S.pose = S.pose.map((v, i) => v + (T[i] - v) * Math.min(1, rate * dt));
