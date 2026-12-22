@@ -2656,7 +2656,7 @@ window.openLobby = (user, start) => {
   const box = el("div", "", lob); box.className = "box";
   const stop = (n) => ["keydown", "keyup", "pointerdown", "pointermove", "pointerup"].forEach((e) => n.addEventListener(e, (ev) => ev.stopPropagation()));
   stop(lob);
-  lob.style.cssText = "pointer-events:none;z-index:10001;background:linear-gradient(90deg,#0b1626f5 0,#0b1626e0 42%,#0b162600 72%)";   // เปิดทับล็อบบี้ 3D ที่มีเราคนเดียว
+  lob.style.cssText = "pointer-events:none;z-index:10001;";   // เปิดทับล็อบบี้ 3D ที่มีเราคนเดียว
   box.style.cssText = "margin:0;max-width:340px;pointer-events:auto";
   el("h2", "ทีม", box);
   el("div", `${myName} · รหัสเพื่อน ${code}`, box);
@@ -2678,15 +2678,15 @@ window.openLobby = (user, start) => {
 
   const go = el("button", "เข้าสู่โลก", box, () => host === me ? room.child("started").set(true) : say("รอหัวหน้าห้องกดเริ่ม"));
   const back = el("button", "ออกจากทีม", box, () => enter(me)); back.className = "alt";
-  el("button", "← กลับหน้าหลัก", box, () => { lob.style.display = "none"; window.hubTeam && window.hubTeam(null); window.hubShow(); }).className = "alt";
+  const homeBtn = el("button", "← กลับหน้าหลัก", box, () => { lob.style.display = "none"; window.hubTeam && window.hubTeam(null); window.hubShow(); }); homeBtn.className = "alt";
   const input = el("input", "", box); input.placeholder = "รหัสเพื่อน 8 ตัว"; input.maxLength = 8;
-  el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
+  const sendFr = el("button", "ส่งคำขอเป็นเพื่อน", box, async () => {
     const id = (await db.ref("codes/" + input.value.trim().toUpperCase()).get()).val();
     if (!id || id === me) return say("ไม่พบรหัสนี้");
     await db.ref(`friendReq/${id}/${me}`).set(myName); say("ส่งคำขอแล้ว");
   });
   const reqs = el("div", "", box), invs = el("div", "", box);
-  el("b", "เพื่อน", box); const list = el("div", "", box);
+  const bFr = el("b", "เพื่อน", box); const list = el("div", "", box);
   const rows = (path, holder, draw) => db.ref(path).on("value", (s) => {
     holder.replaceChildren();
     Object.entries(s.val() || {}).forEach(([id, name]) => { const r = el("p", name + " ", holder); draw(id, name, r); });
@@ -2714,8 +2714,8 @@ window.openLobby = (user, start) => {
 
   // ---------- พันธมิตรถาวร (ขอได้แม้ไม่อยู่ห้องเดียวกัน) ----------
   let gal = {};
-  el("b", "คำขอพันธมิตร", box); const aReqs = el("div", "", box);
-  el("b", "พันธมิตรของฉัน", box); const aList = el("div", "", box);
+  const bAr = el("b", "คำขอพันธมิตร", box); const aReqs = el("div", "", box);
+  const bAl = el("b", "พันธมิตรของฉัน", box); const aList = el("div", "", box);
   rows("allyReq/" + me, aReqs, (id, name, r) => {
     el("button", "รับ", r, () => db.ref().update({ [`gally/${me}/${id}`]: name, [`gally/${id}/${me}`]: myName, [`allyReq/${me}/${id}`]: null }));
     el("button", "ปฏิเสธ", r, () => db.ref(`allyReq/${me}/${id}`).remove());
@@ -2724,6 +2724,18 @@ window.openLobby = (user, start) => {
     el("button", "ยกเลิก", r, () => db.ref().update({ [`gally/${me}/${id}`]: null, [`gally/${id}/${me}`]: null }));
   });
   db.ref("gally/" + me).on("value", (s) => { gal = s.val() || {}; });
+
+  // ---------- จัดหน้าเป็นหน้าจัดทีมเต็มจอ (ซ้าย: เพื่อน / กลาง: ตัวละคร / ขวา: ทีม+เริ่ม) ----------
+  const colCss = "pointer-events:auto;display:flex;flex-direction:column;gap:6px;width:min(300px,36vw);max-height:100%;overflow-y:auto;padding:10px;border-radius:14px;background:#0b1626d9;box-sizing:border-box";
+  const left = el("div", "", box), right = el("div", "", box);
+  left.style.cssText = colCss + ";margin-top:36px"; right.style.cssText = colCss + ";margin-top:36px;justify-content:flex-end";
+  const head = [...box.children].slice(0, 4);
+  head.forEach((n) => left.append(n));
+  left.append(input, sendFr, reqs, invs, bFr, list, bAr, aReqs, bAl, aList);
+  right.append(pn, go, back, homeBtn);
+  box.style.cssText = "position:absolute;inset:0;margin:0;max-width:none;width:auto;height:auto;padding:8px;display:flex;justify-content:space-between;align-items:stretch;pointer-events:none;background:none;box-shadow:none;border:0;box-sizing:border-box";
+  go.style.cssText = "font-size:20px;padding:14px;order:2";
+  lob.style.background = "linear-gradient(90deg,#0b1626f0 0,#0b162633 34%,#0b162633 66%,#0b1626f0 100%)";
 
   // ---------- แชทหน้าล็อบบี้: โลก / เพื่อน / ทีม ----------
   const cbtn = el("button", "💬 แชท", document.body), cbox = el("div", "", document.body); cbox.className = "mp"; stop(cbox); stop(cbtn);
@@ -2765,7 +2777,7 @@ window.openLobby = (user, start) => {
     const h = document.getElementById("hub"), show = !!h, game = show && h.style.display === "none", team = lob.style.display !== "none";
     cbtn.style.display = show ? "" : "none"; cbox.style.display = show && chatOpen ? "" : "none";
     sbtn.style.display = show && !game ? "" : "none";
-    [cbtn, cbox].forEach((n) => { n.style.left = game || team ? "auto" : "8px"; n.style.right = game ? "64px" : team ? "8px" : "auto"; });
+    [cbtn, cbox].forEach((n) => { n.style.left = game ? "auto" : team ? "50%" : "8px"; n.style.right = game ? "64px" : "auto"; n.style.transform = team && !game ? "translateX(-50%)" : ""; });
     cbtn.style.top = game ? "8px" : "auto"; cbtn.style.bottom = game ? "auto" : "70px";
     cardBtn.style.top = game ? "8px" : "55%"; cardBtn.style.left = game ? "auto" : "8px"; cardBtn.style.right = game ? "150px" : "auto";
     cardBtn.style.zoom = sbtn.style.zoom = cbtn.style.zoom = Math.min(innerWidth, innerHeight) < 600 ? "0.75" : "1";
